@@ -83,6 +83,10 @@ export async function printLabelSheet(labels: QrLabel[], s: SheetSettings): Prom
     .cell .n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.3in; color: #888 }
   </style></head><body>${pages.join("")}</body></html>`;
 
+  await printHtml(html);
+}
+
+async function printHtml(html: string): Promise<void> {
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
   document.body.appendChild(frame);
@@ -98,6 +102,31 @@ export async function printLabelSheet(labels: QrLabel[], s: SheetSettings): Prom
   frame.contentWindow!.onafterprint = () => setTimeout(() => frame.remove(), 500);
   frame.contentWindow!.print();
   setTimeout(() => frame.remove(), 120000);    // safety net if afterprint never fires
+}
+
+/**
+ * One label per 4 x 6 in page (portrait), for a 4x6 label printer or plain paper: a big QR with the batch line and the
+ * pallet number underneath. Each label is its own page, so the print dialog produces N separate 4 x 6 prints. Pick the
+ * printer's 4 x 6 in paper, margins none, scale 100%.
+ */
+export async function printLabels4x6(labels: QrLabel[]): Promise<void> {
+  const QRCode = await import("qrcode");
+  const images = await Promise.all(labels.map((l) => QRCode.toDataURL(l.payload, { margin: 0, width: 900, errorCorrectionLevel: "M" })));
+  const fit = (t: string, max: number, min: number) => Math.max(min, Math.min(max, 3.6 / Math.max(1, t.length) * 1.7));
+  const pages = labels.map((l, i) => {
+    const sub = l.sub ? `<div class="s" style="font-size:${fit(l.sub, 0.3, 0.16).toFixed(3)}in">${esc(l.sub)}</div>` : "";
+    return `<section class="page"><img src="${images[i]}"><div class="t" style="font-size:${fit(l.text, 0.42, 0.2).toFixed(3)}in">${esc(l.text)}</div>${sub}</section>`;
+  });
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels 4x6</title><style>
+    @page { size: 4in 6in; margin: 0 }
+    html, body { margin: 0; padding: 0; background: #fff }
+    .page { position: relative; width: 4in; height: 6in; overflow: hidden; page-break-after: always; break-after: page; text-align: center; font-family: Helvetica, Arial, sans-serif; color: #000 }
+    .page:last-child { page-break-after: auto; break-after: auto }
+    .page img { position: absolute; left: 0.3in; top: 0.35in; width: 3.4in; height: 3.4in; image-rendering: pixelated }
+    .page .t { position: absolute; left: 0.1in; right: 0.1in; top: 4.0in; font-weight: 700; white-space: nowrap }
+    .page .s { position: absolute; left: 0.1in; right: 0.1in; top: 4.7in; font-weight: 700; white-space: nowrap }
+  </style></head><body>${pages.join("")}</body></html>`;
+  await printHtml(html);
 }
 
 function cell(slot: number, inner: string, s: SheetSettings): string {
