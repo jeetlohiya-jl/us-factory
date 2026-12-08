@@ -60,7 +60,6 @@ export default function PackingListPanel({
 
   const [poNumber, setPoNumber] = useState("");
   const [poDate, setPoDate] = useState("");
-  const [piNumber, setPiNumber] = useState("");
   const [shipTo, setShipTo] = useState("");
   // 2026-09-28 -- hs_code/case_size/trays_per_sleeve/sleeves_per_combo
   // joined in here too: pre-filled from the SKU Version when it's already
@@ -85,7 +84,6 @@ export default function PackingListPanel({
         setData(d);
         setPoNumber(d.po_number || "");
         setPoDate(d.po_date || "");
-        setPiNumber(d.pi_number || "");
         setShipTo(d.ship_to_address || d.customer_address || "");
         setLineEdits(
           Object.fromEntries(
@@ -134,14 +132,12 @@ export default function PackingListPanel({
       await api.savePackingList(shipmentId, {
         po_number: poNumber.trim() || null,
         po_date: poDate || null,
-        pi_number: piNumber.trim() || null,
+        pi_number: null,
         ship_to_address: shipTo.trim() || null,
         line_items: data.line_items.map((li) => ({
           id: li.id,
           uom: (lineEdits[li.id]?.uom || "").trim() || null,
           total_combo: num(lineEdits[li.id]?.total_combo),
-          hs_code: (lineEdits[li.id]?.hs_code || "").trim() || null,
-          case_size: (lineEdits[li.id]?.case_size || "").trim() || null,
           trays_per_sleeve: (lineEdits[li.id]?.trays_per_sleeve || "").trim() || null,
           sleeves_per_combo: (lineEdits[li.id]?.sleeves_per_combo || "").trim() || null,
         })),
@@ -196,10 +192,6 @@ export default function PackingListPanel({
                     <label>PO Date</label>
                     <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} />
                   </div>
-                  <div className="field">
-                    <label>PI No.</label>
-                    <input value={piNumber} onChange={(e) => setPiNumber(e.target.value)} placeholder="e.g. CIPI-260106039" />
-                  </div>
                 </div>
               </div>
 
@@ -212,7 +204,7 @@ export default function PackingListPanel({
                   this app for a row with many fields (e.g. Production's
                   per-machine cards). */}
               <div className="hint-text" style={{ marginBottom: 4 }}>
-                SKU No. and Description come from the SKU Names admin screen. HS Code, Case Size, Trays/Sleeve and Sleeves/Combo pre-fill from there too when already entered — editable here if you need to fill a gap or fix one, and doing so updates the SKU Version itself, not just this shipment. UOM and Total Combo are the actual quantity going out on this shipment — enter them below.
+                SKU No. (3D 96.25.0660, 3P 96.25.0665, 7S 96.25.0670, 8P 96.25.0675) and Case Size (3D/3P 1110 x 1062 x 1115 mm, 7S/8P 1124 x 1064 x 1140 mm) are fixed on the printed packing list. Trays/Sleeve and Sleeves/Combo pre-fill from the SKU Names admin screen — editable here if you need to fill a gap or fix one, and doing so updates the SKU Version itself, not just this shipment. UOM and Total Combo are the actual quantity going out on this shipment — enter them below.
               </div>
               {data.line_items.length === 0 ? (
                 <div className="detail-card"><div className="hint-text">No line items on this shipment.</div></div>
@@ -222,20 +214,6 @@ export default function PackingListPanel({
                     <h3 className="mono">{li.sku_code || "—"}</h3>
                     <div className="hint-text" style={{ marginBottom: 10 }}>{li.description || "—"}</div>
                     <div className="form-grid">
-                      <div className="field">
-                        <label>HS Code</label>
-                        <input
-                          value={lineEdits[li.id]?.hs_code ?? ""}
-                          onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], hs_code: e.target.value } }))}
-                        />
-                      </div>
-                      <div className="field">
-                        <label>Case Size (inch)</label>
-                        <input
-                          value={lineEdits[li.id]?.case_size ?? ""}
-                          onChange={(e) => setLineEdits((prev) => ({ ...prev, [li.id]: { ...prev[li.id], case_size: e.target.value } }))}
-                        />
-                      </div>
                       <div className="field">
                         <label>UOM</label>
                         <input

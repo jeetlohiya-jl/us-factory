@@ -49,7 +49,21 @@ BLACK = colors.black
 COMPANY_NAME = "Cirkla Inc."
 COMPANY_ADDRESS_LINES = ["1950 Fulenwider Rd, Gainesville, GA 30507"]
 
-GOODS_COL_WIDTHS_PCT = [0.07, 0.19, 0.08, 0.07, 0.07, 0.13, 0.08, 0.08, 0.08, 0.15]
+GOODS_COL_WIDTHS_PCT = [0.10, 0.19, 0.07, 0.08, 0.16, 0.08, 0.08, 0.09, 0.15]
+
+# 2026-12-08 -- fixed per FG SKU on the packing list (keyed by SKU Name): the SKU No. the customer (Fieldale) uses, and the
+# shipping case size in mm. They override whatever is stored on the SKU / SKU Version; any other SKU falls back to its own
+# SKU Code and stored Case Size. HS Code and PI No. are no longer on the packing list.
+PACKING_LIST_SKU_NO = {"3D": "96.25.0660", "3P": "96.25.0665", "7S": "96.25.0670", "8P": "96.25.0675"}
+PACKING_LIST_CASE_SIZE_MM = {
+    "3P": "1110 x 1062 x 1115 mm", "3D": "1110 x 1062 x 1115 mm",
+    "7S": "1124 x 1064 x 1140 mm", "8P": "1124 x 1064 x 1140 mm",
+}
+
+
+def _sku_key(sc, snapshot) -> str:
+    """The FG SKU Name (3D / 3P / 7S / 8P) of a line, from the SKU or the name saved on the line."""
+    return ((sc.code if sc and sc.code else None) or snapshot or "").strip().upper()
 
 
 def _sized_image(path: str, width: float) -> Image:
@@ -257,7 +271,6 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         [Paragraph("Ship To", label_style), _addr_paragraph(ship_to)],
         [Paragraph("PO No.", label_style), _addr_paragraph(shipment.po_number)],
         [Paragraph("PO Date", label_style), _addr_paragraph(ship_date if shipment.po_date else None)],
-        [Paragraph("PI No.", label_style), _addr_paragraph(shipment.pi_number)],
     ]
     shipment_table = Table(shipment_rows, colWidths=[label_w, value_w])
     shipment_table.setStyle(_kv_row_style())
@@ -270,8 +283,8 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
     bold_c = ParagraphStyle("gbc", fontName="Times-Bold", fontSize=9.5, alignment=TA_CENTER, leading=12)
 
     headers = [
-        "SKU No.", "Description Of Goods", "HS Code", "UOM", "Total Combo",
-        "Case Size (inch)", "Trays/ Sleeve", "Sleeves/ Combo", "Trays/ Combo", "Total Quantity (Trays)",
+        "SKU No.", "Description Of Goods", "UOM", "Total Combo",
+        "Case Size (mm)", "Trays/ Sleeve", "Sleeves/ Combo", "Trays/ Combo", "Total Quantity (Trays)",
     ]
     goods_data = [[Paragraph(h, hdr_style) for h in headers]]
 
@@ -286,10 +299,10 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
     for li in sorted(shipment.line_items, key=lambda x: x.sku_code_snapshot or ""):
         sc = li.sku_code
         sv = li.sku_version
-        sku_no = (sc.sku_code if sc and sc.sku_code else None) or li.sku_code_snapshot or "—"
+        key = _sku_key(sc, li.sku_code_snapshot)
+        sku_no = PACKING_LIST_SKU_NO.get(key) or (sc.sku_code if sc and sc.sku_code else None) or li.sku_code_snapshot or "—"
         description = (sc.description if sc else None) or li.sku_code_snapshot or "—"
-        hs_code = (sv.hs_code if sv else None) or "—"
-        case_size = (sv.case_size if sv else None) or "—"
+        case_size = PACKING_LIST_CASE_SIZE_MM.get(key) or (sv.case_size if sv else None) or "—"
         trays_per_sleeve = _num(sv.prod_pcs_per_sleeve) if sv else None
         sleeves_per_combo = _num(sv.prod_sleeve_per_case) if sv else None
         trays_per_combo = (
@@ -308,7 +321,6 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         goods_data.append([
             Paragraph(sku_no, cell_c),
             Paragraph(description, cell_l),
-            Paragraph(hs_code, cell_c),
             Paragraph(li.uom or "—", cell_c),
             Paragraph(fmt(total_combo), cell_c),
             Paragraph(case_size, cell_c),
@@ -322,7 +334,7 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         return f"{v:,.0f}" if v else "—"
 
     goods_data.append([
-        Paragraph("Total", bold_c), "", "", "",
+        Paragraph("Total", bold_c), "", "",
         Paragraph(fmt_total(total_combo_sum), bold_c), "", "", "", "",
         Paragraph(fmt_total(total_qty_sum), bold_c),
     ])
