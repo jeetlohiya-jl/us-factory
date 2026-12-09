@@ -26,6 +26,10 @@ Reuses existing entities rather than duplicating them:
 """
 from __future__ import annotations
 
+import re
+from datetime import date
+
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db import models
@@ -35,6 +39,50 @@ from app.domain.pallet_service import record_lifecycle_event, resolve_pallet_fro
 class PickError(Exception):
     """Raised for any pick validation failure; api/shipment_picking.py maps
     this to a 400 with the message as-is."""
+
+
+# The label's printed batch line: SKU - date (MMDDYYYY) - shift - machine, e.g. 3P-11032026-B-P1 (machine optional).
+_BATCH_LINE_RE = re.compile(r"^\s*(?P<sku>.+?)-(?P<d>\d{8})-(?P<shift>[A-Za-z0-9]+)(?:-(?P<machine>[A-Za-z0-9]+))?\s*$")
+
+
+def parse_batch_line(raw_scan: str):
+    """('3P', date(2026, 11, 3), 'B', 'P1') for "3P-11032026-B-P1"; None when the text is not a batch line."""
+    m = _BATCH_LINE_RE.match(raw_scan or "")
+    if not m:
+        return None
+    d = m.group("d")
+    try:
+        when = date(int(d[4:]), int(d[:2]), int(d[2:4]))
+    except ValueError:
+        return None
+    return m.group("sku"), when, m.group("shift"), m.group("machine")
+
+
+def _resolve_pallet_by_batch_line(db: Session, request: models.ShipmentPickingRequest, raw_scan: str):
+    """Typing the batch line under the QR picks ONE stored FG pallet of that batch (same SKU as the request): the
+    lowest pallet number first, so entering it N times picks N pallets. Returns (batch_parsed, pallet or None)."""
+    parsed = parse_batch_line(raw_scan)
+    if parsed is None:
+        return None, None
+    sku, when, shift, machine = parsed
+    pid = db.execute(
+        text(
+            """
+            select p.id from pallets p
+              join shift_records s on s.qr_generation_id = p.source_qr_generation_id and s.product = p.product
+              join sku_codes k on k.id = s.fg_sku_code_id
+              left join machines mc on mc.id = s.machine_id
+             where p.product = :product and p.pallet_type = 'fg' and p.lifecycle_status = 'stored'
+               and p.sku_code_id = :sku_id and s.record_date = :d
+               and upper(regexp_replace(s.shift, '^\\s*shift\\s*', '', 'i')) = upper(:shift)
+               and upper(k.code) = upper(:sku)
+               and (cast(:machine as text) is null or upper(mc.code) = upper(:machine))
+             order by p.display_id limit 1
+            """
+        ),
+        {"product": request.product, "sku_id": request.sku_code_id, "d": when, "shift": shift, "sku": sku, "machine": machine},
+    ).scalar()
+    return parsed, (db.get(models.Pallet, pid) if pid else None)
 
 
 def _recompute_status(request: models.ShipmentPickingRequest, picked_count: int) -> None:
@@ -60,6 +108,14 @@ def pick_pallet_for_request(
         raise PickError("This shipment picking request is already complete.")
 
     pallet = resolve_pallet_from_scan(db, raw_scan, "fg")
+    if pallet is None:
+        # not a pallet number: the batch line printed under the QR (e.g. 3P-11032026-B-P1) picks one stored pallet of that batch
+        batch, pallet = _resolve_pallet_by_batch_line(db, request, raw_scan)
+        if batch is not None and pallet is None:
+            raise PickError(
+                f"No pallet of batch {raw_scan.strip()} is in FG Storage for this request's SKU "
+                "(already picked, never put away, or the batch line does not match)."
+            )
     if pallet is None:
         raise PickError("Pallet not found for this scan.")
 
