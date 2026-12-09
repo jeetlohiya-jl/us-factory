@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import CameraQrScanner from "@/components/storage/CameraQrScanner";
 import type { Machine, ShiftRecordDetail, ShiftRecordScanPreview, ShiftRecordUnit, SkuCode } from "@/lib/types";
+import { unitLabel } from "@/lib/units";
 
 const SHIFTS = ["Shift A", "Shift B", "Shift C"];
 const SUPERVISORS = ["Joe Castano", "Kevis Garcia", "Joel Camargo"];
@@ -15,7 +16,7 @@ const UNITS_BY_CATEGORY: Record<string, ShiftRecordUnit[]> = {
 };
 const DEFAULT_UNITS: ShiftRecordUnit[] = ["Pallets", "Pcs", "Units"];
 const unitsFor = (category: string | null | undefined) => UNITS_BY_CATEGORY[category || ""] || DEFAULT_UNITS;
-const UNIT_LABEL: Record<string, string> = { Trays: "No. of trays", Pcs: "No. of pcs", Boxes: "No. of boxes", Kgs: "Kgs", Pallets: "No. of pallets", Units: "Units" };
+const UNIT_LABEL: Record<string, string> = { Trays: "No. of trays", Pcs: "No. of pcs", Boxes: "No. of boxes", Kgs: "Lbs", Pallets: "No. of pallets", Units: "Units" };
 /** What one whole pallet holds in `unit`, when Goods Receipt recorded it. */
 function capacity(pv: ShiftRecordScanPreview | null, unit: ShiftRecordUnit): number | null {
   if (!pv) return null;
@@ -261,7 +262,7 @@ export default function ShiftRecordForm({ onClose, onSaved, editing }: { onClose
                       <div className="readonly-val">1 <span className="hint-text">(this QR)</span></div>
                     </div>
                     <div className="field">
-                      <label>{UNIT_LABEL[l.unit] || l.unit} used</label>
+                      <label>{(l.unit === "Kgs" ? unitLabel("Kgs") : UNIT_LABEL[l.unit]) || unitLabel(l.unit)} used</label>
                       <input type="number" min="0" step="any" value={l.quantity} onChange={(e) => patch(l.key, { quantity: e.target.value })} />
                     </div>
                     <div className="field">
@@ -271,7 +272,7 @@ export default function ShiftRecordForm({ onClose, onSaved, editing }: { onClose
                         const c = capacity(l.checked, unit);
                         patch(l.key, { unit, quantity: c ? String(c) : unit === "Pallets" ? "1" : "" });
                       }}>
-                        {units.map((u) => <option key={u} value={u}>{u}</option>)}
+                        {units.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                       </select>
                     </div>
                   </div>
@@ -295,7 +296,7 @@ export default function ShiftRecordForm({ onClose, onSaved, editing }: { onClose
                   {l.checked && <div className="hint-text" style={{ marginTop: 4 }}>
                     <b>Pallet fully used</b> — tick it when nothing is left on this pallet: it is marked consumed and cannot be used again.
                     Untick it when some is left: the pallet stays in stock (it only leaves its shelf) and only the quantity you enter comes off Inventory.
-                    {cap ? ` A full pallet holds ${cap.toLocaleString()} ${l.unit.toLowerCase()}; entering that much ticks it for you.` : ""}
+                    {cap ? ` A full pallet holds ${cap.toLocaleString()} ${unitLabel(l.unit).toLowerCase()}; entering that much ticks it for you.` : ""}
                   </div>}
                   {l.checking && <div className="hint-text">Checking…</div>}
                   {l.checked && <div className="hint-text">{l.checked.display_id} · {l.checked.sku_code || "—"}{l.checked.shipment_number ? ` · ${l.checked.shipment_number}` : ""}</div>}

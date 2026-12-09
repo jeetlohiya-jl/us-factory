@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { InventoryDetail, SkuCode, Vendor } from "@/lib/types";
 import { CATEGORY_LABELS } from "@/lib/terms";
+import { unitLabel, kgPerBoxLabel } from "@/lib/units";
 
 function Kv({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -123,7 +124,7 @@ export default function InventoryDetailPanel({
                 {item.boxes_in != null && <Kv label="Boxes in" value={item.boxes_in.toLocaleString()} />}
                 {item.boxes_consumed != null && <Kv label="Consumed boxes" value={item.boxes_consumed.toLocaleString()} />}
                 {item.boxes_on_floor != null && <Kv label="Boxes on floor" value={item.boxes_on_floor.toLocaleString()} />}
-                <Kv label="UOM" value={item.uom} />
+                <Kv label="UOM" value={unitLabel(item.uom)} />
                 <Kv
                   label="Compatible Tray SKU(s)"
                   value={item.compatible_trays.length > 0 ? item.compatible_trays.map((t) => t.code).join(", ") : null}
@@ -134,7 +135,7 @@ export default function InventoryDetailPanel({
                 <div className="field">
                   <label>UOM</label>
                   {/* Follows the SKU (Setup -> SKUs); not edited here. */}
-                  <div className="readonly-val">{item.uom}</div>
+                  <div className="readonly-val">{unitLabel(item.uom)}</div>
                 </div>
                 <div className="field" style={{ gridColumn: "1 / -1" }}>
                   <label>Compatible Tray SKU(s)</label>
@@ -193,7 +194,7 @@ export default function InventoryDetailPanel({
             )}
             <table className="qc-obs-table">
               <thead>
-                <tr><th>Supplier</th><th>Country</th><th>Quantity</th><th>Trays / Pallet</th><th>Trays</th><th>Pallets in</th><th>Boxes / Pallet</th><th>Boxes in</th><th>Kg / Box</th><th>PO / Shipment</th><th>Added</th></tr>
+                <tr><th>Supplier</th><th>Country</th><th>Quantity</th><th>Trays / Pallet</th><th>Trays</th><th>Pallets in</th><th>Boxes / Pallet</th><th>Boxes in</th><th>{kgPerBoxLabel()}</th><th>PO / Shipment</th><th>Added</th></tr>
               </thead>
               <tbody>
                 {item.sources.length === 0 ? (
@@ -203,7 +204,7 @@ export default function InventoryDetailPanel({
                     <tr key={s.id}>
                       <td>{s.vendor_name || "—"}</td>
                       <td className="mono">{s.supplier_country || "—"}</td>
-                      <td>{s.quantity.toLocaleString()} {s.unit}</td>
+                      <td>{s.quantity.toLocaleString()} {unitLabel(s.unit)}</td>
                       <td>{s.trays_per_pallet != null ? s.trays_per_pallet.toLocaleString() : "—"}</td>
                       <td>{s.trays != null ? s.trays.toLocaleString() : "—"}</td>
                       <td>{s.pallets_in != null ? s.pallets_in.toLocaleString() : "—"}</td>

@@ -6,6 +6,7 @@ import { OVI_QUESTIONS, OVI_IMAGE_TYPES, QUANTITY_UNITS } from "@/lib/types";
 import HoldReleaseSection from "@/components/HoldReleaseSection";
 import OviImageField from "./OviImageField";
 import { T } from "@/lib/terms";
+import { unitLabel } from "@/lib/units";
 
 function Kv({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -116,7 +117,7 @@ export default function OviPanel({
               <h3>Shipment Details</h3>
               <div className="detail-grid">
                 <Kv label={T.shipmentNumber} value={record.shipment_number ? <span className="mono">{record.shipment_number}</span> : "—"} />
-                <Kv label="Quantity" value={record.quantity ? `${record.quantity} ${record.quantity_unit || "Pallets"}` : null} />
+                <Kv label="Quantity" value={record.quantity ? `${record.quantity} ${unitLabel(record.quantity_unit || "Pallets")}` : null} />
                 <Kv label="Customer Name" value={record.customer_name} />
                 <Kv label="Truck / Vehicle Number" value={record.truck_number} />
                 <Kv label="Invoice No." value={record.invoice_number} />
@@ -206,7 +207,7 @@ export default function OviPanel({
                 <div className="field">
                   <label>Unit</label>
                   <select disabled={!editable} value={quantityUnit} onChange={(e) => setQuantityUnit(e.target.value as QuantityUnit)}>
-                    {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                   </select>
                 </div>
               </div>

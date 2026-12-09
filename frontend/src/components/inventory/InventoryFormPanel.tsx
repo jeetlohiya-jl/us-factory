@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { InventoryListItem, Vendor } from "@/lib/types";
+import { unitLabel } from "@/lib/units";
 
 /**
  * "Add non PO items" -- stock arriving for a SKU that's already in Inventory with no PO behind it.
@@ -89,7 +90,7 @@ export default function InventoryFormPanel({ onClose, onSaved }: { onClose: () =
                 <select value={itemId} onChange={(e) => setItemId(e.target.value)} disabled={!items}>
                   <option value="">{items ? "Select" : "Loading…"}</option>
                   {(items || []).map((i) => (
-                    <option key={i.id} value={i.id}>{i.sku} — {fmt(i.quantity)} {i.uom}</option>
+                    <option key={i.id} value={i.id}>{i.sku} — {fmt(i.quantity)} {unitLabel(i.uom)}</option>
                   ))}
                 </select>
               </div>
@@ -99,7 +100,7 @@ export default function InventoryFormPanel({ onClose, onSaved }: { onClose: () =
               </div>
               <div className="field">
                 <label>UOM</label>
-                <div className="readonly-val">{item?.uom || "—"}</div>
+                <div className="readonly-val">{item ? unitLabel(item.uom) : "—"}</div>
               </div>
             </div>
           </div>
@@ -108,13 +109,13 @@ export default function InventoryFormPanel({ onClose, onSaved }: { onClose: () =
             <h3>Stock Received</h3>
             {item && (
               <div className="hint-text" style={{ marginBottom: 10 }}>
-                In stock: <b>{fmt(item.quantity)} {item.uom}</b>
-                {qtyNum > 0 && <> → New total: <b>{fmt(item.quantity + qtyNum)} {item.uom}</b></>}
+                In stock: <b>{fmt(item.quantity)} {unitLabel(item.uom)}</b>
+                {qtyNum > 0 && <> → New total: <b>{fmt(item.quantity + qtyNum)} {unitLabel(item.uom)}</b></>}
               </div>
             )}
             <div className="form-grid">
               <div className="field">
-                <label>Quantity Received{item ? ` (${item.uom})` : ""} <span style={{ color: "var(--red)" }}>*</span></label>
+                <label>Quantity Received{item ? ` (${unitLabel(item.uom)})` : ""} <span style={{ color: "var(--red)" }}>*</span></label>
                 <input type="number" min="0" step="any" value={qty} onChange={(e) => setQty(e.target.value)} />
               </div>
               <div className="field">

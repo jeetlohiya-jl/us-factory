@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Category, GoodsReceiptEntryDraft, QuantityUnit, SkuCode } from "@/lib/types";
 import { INWARD_CATEGORY_LABELS, QUANTITY_UNITS, skuFamily } from "@/lib/types";
 import { T, categoryLabel } from "@/lib/terms";
+import { unitLabel } from "@/lib/units";
 
 // 2026-09-30 -- same reasoning as GoodsReceiptDetailPanel's entryCategoryLabel:
 // INWARD_CATEGORY_LABELS only covers the 7 real QC categories, so a catch-all
@@ -121,7 +122,7 @@ export default function GrEntriesEditor({
                   <td className="mono">{skuCodes.find((s) => s.id === item.sku_code_id)?.code || "—"}</td>
                   <td>{categoryDisplay(item.category, skuCodes.find((s) => s.id === item.sku_code_id))}</td>
                   <td>{Number(item.po_quantity).toLocaleString()}</td>
-                  <td>{item.unit}</td>
+                  <td>{unitLabel(item.unit)}</td>
                   <td><span className="badge approved">Inwarded</span></td>
                 </tr>
               ) : (
@@ -152,7 +153,7 @@ export default function GrEntriesEditor({
                       : isTraySku(skuById(item.sku_code_id)) ? <div className="readonly-val">Pallets</div>
                       : (
                         <select value={item.unit} onChange={(e) => update(i, { unit: e.target.value as QuantityUnit })}>
-                          {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                          {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                         </select>
                       )}
                   </td>
@@ -197,7 +198,7 @@ export default function GrEntriesEditor({
             {qaSku && !qaIsTray && (
               <div className="field"><label>Unit</label>
                 <select value={qaUnit} onChange={(e) => setQaUnit(e.target.value as QuantityUnit)}>
-                  {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                  {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                 </select></div>
             )}
           </div>

@@ -5,6 +5,7 @@ import type { MaterialConsumptionDetail, MaterialConsumptionMachineEntry, Materi
 import { QUANTITY_UNITS, QC_CATEGORY_LABELS } from "@/lib/types";
 import CameraQrScanner from "@/components/storage/CameraQrScanner";
 import { T } from "@/lib/terms";
+import { unitLabel } from "@/lib/units";
 
 const CATEGORY_LABELS = QC_CATEGORY_LABELS;
 const SECONDARY_LABELS: Record<SecondaryMaterialCategory, string> = { cfb: "CFB", pad: "Pads", glue: "Glue", polybag: "Polybags" };
@@ -317,7 +318,7 @@ function MachineEntryPanel({
                                   }
                                 }}
                               >
-                                {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                                {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                               </select>
                               {isAwaiting && (
                                 <button
@@ -330,7 +331,7 @@ function MachineEntryPanel({
                         )}
                       </div>
                     ) : (
-                      p.fully_consumed ? "Yes" : `No — ${p.quantity} ${p.unit}`
+                      p.fully_consumed ? "Yes" : `No — ${p.quantity} ${unitLabel(p.unit)}`
                     )}
                   </td>
                   <td>{canEdit && !entry.end_time && <a className="btn-tertiary" style={{ cursor: "pointer" }} onClick={() => onRemovePallet(p.id)}>Remove</a>}</td>

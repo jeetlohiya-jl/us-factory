@@ -11,6 +11,7 @@ import InventoryFormPanel from "@/components/inventory/InventoryFormPanel";
 import InventoryUpdateStockPanel from "@/components/inventory/InventoryUpdateStockPanel";
 import Pagination from "@/components/Pagination";
 import { MODULE_NAMES } from "@/lib/terms";
+import { unitLabel } from "@/lib/units";
 
 const MODULE = "inventory";
 
@@ -143,7 +144,7 @@ export default function InventoryPage() {
                 <tr key={it.id} style={{ cursor: "pointer" }} onClick={() => openInventoryItem(it.id)}>
                   <td>{it.sku}</td>
                   <td className="mono">{it.sku_code || "—"}</td>
-                  <td>{it.uom}</td>
+                  <td>{unitLabel(it.uom)}</td>
                   <td>{it.quantity.toLocaleString()}</td>
                   <td>{it.updated_at ? new Date(it.updated_at).toLocaleDateString() : "—"}</td>
                 </tr>

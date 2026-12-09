@@ -9,6 +9,7 @@ import FgtrayObservations from "./FgtrayObservations";
 import AttributeObservations from "./AttributeObservations";
 import ReportObservations from "./ReportObservations";
 import { T, statusLabel } from "@/lib/terms";
+import { unitLabel } from "@/lib/units";
 
 const CATEGORY_LABELS = QC_CATEGORY_LABELS;
 // Forms built from the India inward QC reports (migration 0084).
@@ -263,8 +264,8 @@ export default function Wizard({
                 <div><div className="detail-kv-label">{T.shipmentNumber}</div><div className="detail-kv-value mono">{detail.shipment_number}</div></div>
                 <div><div className="detail-kv-label">{T.sku}</div><div className="detail-kv-value mono">{detail.sku_code || "—"}</div></div>
                 <div><div className="detail-kv-label">SKU Version</div><div className="detail-kv-value">{detail.sku_version || "—"}</div></div>
-                <div><div className="detail-kv-label">PO Quantity</div><div className="detail-kv-value">{detail.goods_receipt.po_quantity ?? "—"} {detail.goods_receipt.unit || ""}</div></div>
-                <div><div className="detail-kv-label">Received</div><div className="detail-kv-value">{detail.goods_receipt.received_quantity ?? "—"} {detail.goods_receipt.unit || ""}</div></div>
+                <div><div className="detail-kv-label">PO Quantity</div><div className="detail-kv-value">{detail.goods_receipt.po_quantity ?? "—"} {unitLabel(detail.goods_receipt.unit) || ""}</div></div>
+                <div><div className="detail-kv-label">Received</div><div className="detail-kv-value">{detail.goods_receipt.received_quantity ?? "—"} {unitLabel(detail.goods_receipt.unit) || ""}</div></div>
                 {detail.goods_receipt.pallet_count != null && (
                   <div><div className="detail-kv-label">Pallets</div><div className="detail-kv-value">{detail.goods_receipt.pallet_count}</div></div>
                 )}
@@ -330,7 +331,7 @@ export default function Wizard({
                 </div>
                 <div className="field"><label>Unit</label>
                   <select disabled={readOnlyBasic} value={quantityUnit} onChange={(e) => markTouched(setQuantityUnit)(e.target.value as QuantityUnit)}>
-                    {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                   </select>
                 </div>
               </div>
