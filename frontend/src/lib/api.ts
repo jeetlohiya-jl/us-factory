@@ -14,7 +14,7 @@ import type {
   CustomerShipmentListItem, CustomerShipmentDetail, CustomerShipmentCreatePayload, CustomerShipmentCreateResult, CustomerShipmentUpdatePayload, LinkedProductionRun,
   ShipmentPickingListItem, ShipmentPickingDetail, PalletLifecycleStatus,
   GoodsOutwardListItem, GoodsOutwardDetail, GoodsOutwardLineItem, GoodsOutwardScannedPallet,
-  PackingListData, PackingListLineItem, PackingListSavePayload,
+  PackingListData, PackingListLineItem, PackingListSavePayload, FgInventoryRow,
   OviListItem, OviDetail, OviSavePayload, OviImageType, OviImage,
   MachineDowntimeRecord, MachineDowntimeSavePayload,
   HoldReleaseModule, HoldReleaseRecord, HoldReleaseSavePayload,
@@ -3663,6 +3663,12 @@ export const api = {
     );
     return Object.fromEntries((rows || []).map((r) => [r.sku_code_id, r.available]));
   },
+  // Factory Inventory -- the FG section: finished goods from Shift Records per FG SKU (migration 0124).
+  getFgInventory: async (): Promise<FgInventoryRow[]> =>
+    (await sbRequest<FgInventoryRow[]>(() =>
+      supabase.rpc("factory_fg_inventory") as unknown as Promise<{ data: FgInventoryRow[] | null; error: { message: string; code?: string } | null }>,
+      { denied: "You do not have permission to view Inventory." }
+    )) || [],
   deleteShiftRecord: async (id: string) => {
     await sbRequest<null>(() =>
       supabase.rpc("shift_record_delete", { _id: id }) as unknown as Promise<{ data: null; error: { message: string; code?: string } | null }>,

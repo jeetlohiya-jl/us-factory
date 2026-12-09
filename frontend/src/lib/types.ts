@@ -608,6 +608,20 @@ export interface StorageRecordDetail {
 // Inventory (2026-09-28) -- SKU-centric raw-material stock.
 // ---------------------------------------------------------------------------
 
+/** Factory Inventory, FG section: finished goods made from Shift Records, per FG SKU (migration 0124). */
+export interface FgInventoryRow {
+  sku_code_id: string;
+  sku: string;
+  sku_code: string;
+  pallets_in_stock: number;
+  trays_in_stock: number;
+  loose_trays: number;
+  awaiting_qr_trays: number;
+  reserved: number;
+  available: number;
+  last_produced: string | null;
+}
+
 export interface InventoryListItem {
   id: string;
   sku_code_id: string;

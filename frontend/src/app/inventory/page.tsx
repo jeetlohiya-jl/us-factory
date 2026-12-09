@@ -4,7 +4,8 @@ import { api } from "@/lib/api";
 import { useMe } from "@/lib/useMe";
 import { cachedList, invalidateListCache, listCacheKey } from "@/lib/listCache";
 import { useImmediateThenDebounced } from "@/lib/useImmediateThenDebounced";
-import type { InventoryListItem, InventoryDetail } from "@/lib/types";
+import type { InventoryListItem, InventoryDetail, FgInventoryRow } from "@/lib/types";
+import { useProduct } from "@/lib/productContext";
 import InventoryDetailPanel from "@/components/inventory/InventoryDetailPanel";
 import InventoryFormPanel from "@/components/inventory/InventoryFormPanel";
 import InventoryUpdateStockPanel from "@/components/inventory/InventoryUpdateStockPanel";
@@ -26,6 +27,16 @@ const MODULE = "inventory";
 export default function InventoryPage() {
   const me = useMe();
   const perms = me?.permissions.inventory;
+  const isFactory = useProduct() === "factory";
+  // FG heading (Factory): finished goods produced from Shift Records
+  const [fg, setFg] = useState<FgInventoryRow[] | null>(null);
+  const [fgError, setFgError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isFactory) return;
+    let live = true;
+    api.getFgInventory().then((r) => { if (live) setFg(r); }).catch((e) => { if (live) setFgError(e instanceof Error ? e.message : "Failed to load FG"); });
+    return () => { live = false; };
+  }, [isFactory]);
 
   const [items, setItems] = useState<InventoryListItem[]>([]);
   const [matchedCount, setMatchedCount] = useState(0);
@@ -95,6 +106,32 @@ export default function InventoryPage() {
 
       {loadError && <div className="error-banner">{loadError}</div>}
 
+      {isFactory && (
+        <div className="card card-flush" style={{ marginBottom: 16 }}>
+          <h3 style={{ margin: "14px 16px 4px" }}>FG — Finished Goods</h3>
+          <div className="hint-text" style={{ margin: "0 16px 8px" }}>
+            Produced from Shift Records. In stock = FG pallets in storage plus loose trays; Available = pallets in stock less what open Goods Outward requests still need. Trays awaiting QRs are finished trays on Shift Records whose FG QRs are not generated yet.
+          </div>
+          {fgError && <div className="error-banner" style={{ margin: "0 16px 8px" }}>{fgError}</div>}
+          <table className="data">
+            <thead><tr><th>SKU</th><th>SKU Code</th><th>Pallets in Stock</th><th>Trays in Stock</th><th>Loose Trays</th><th>Reserved</th><th>Available</th><th>Trays Awaiting QRs</th><th>Last Produced</th></tr></thead>
+            <tbody>
+              {!fg || fg.length === 0 ? (
+                <tr className="empty-row"><td colSpan={9}>{fg ? "No finished goods yet." : "Loading…"}</td></tr>
+              ) : fg.map((r) => (
+                <tr key={r.sku_code_id}>
+                  <td>{r.sku}</td><td className="mono">{r.sku_code}</td>
+                  <td>{r.pallets_in_stock.toLocaleString()}</td><td>{r.trays_in_stock.toLocaleString()}</td><td>{r.loose_trays.toLocaleString()}</td>
+                  <td>{r.reserved.toLocaleString()}</td><td>{r.available.toLocaleString()}</td><td>{r.awaiting_qr_trays.toLocaleString()}</td>
+                  <td>{r.last_produced ? new Date(r.last_produced + "T00:00:00").toLocaleDateString() : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {isFactory && <h3 style={{ margin: "0 0 8px" }}>Raw Materials</h3>}
       <div className="card card-flush">
         <table className="data">
           <thead><tr><th>SKU</th><th>SKU Code</th><th>UOM</th><th>Quantity</th><th>Date Updated</th></tr></thead>
