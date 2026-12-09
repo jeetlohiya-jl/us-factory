@@ -1753,12 +1753,13 @@ type RawGoPickingRequest = {
 type RawGoLineItem = {
   id: string; sku_code_id: string | null; sku_version_id: string | null;
   sku_code_snapshot: string | null; sku_version_snapshot: string | null;
-  pallets_required: number; pcs: number | null; pcs_per_sleeve: string | null;
+  pallets_required: number; po_trays: number | null; pcs: number | null; pcs_per_sleeve: string | null;
   production_runs?: RawLinkedRun[];
   picking_request: RawGoPickingRequest;
 };
 type RawGoShipment = {
   id: string; shipment_number: string; container_number: string; customer: string; created_at: string;
+  customer_po: string | null; sales_order_number: string | null; po_trays: number | null;
   line_items: RawGoLineItem[];
   outward_inspection?: { id: string; status: string } | { id: string; status: string }[] | null;
 };
@@ -1768,7 +1769,7 @@ function flattenOutwardInspection(raw: RawGoShipment["outward_inspection"]): { i
 }
 
 const GO_LINE_ITEM_SELECT =
-  "id,sku_code_id,sku_version_id,sku_code_snapshot,sku_version_snapshot,pallets_required,pcs,pcs_per_sleeve," +
+  "id,sku_code_id,sku_version_id,sku_code_snapshot,sku_version_snapshot,pallets_required,po_trays,pcs,pcs_per_sleeve," +
   "production_runs:customer_shipment_line_item_production_runs(production_run:production_runs(id,run_number,total_fg_pallets))," +
   "picking_request:shipment_picking_requests(id,status,picks:shipment_picking_picks(id,pallet_id,picked_at," +
   "pallet:pallets(display_id,batch_code,source_production_run:production_runs(run_number))))";
@@ -1798,7 +1799,7 @@ function flattenGoLineItem(raw: RawGoLineItem): GoodsOutwardLineItem {
   return {
     id: raw.id, sku_code_id: raw.sku_code_id, sku_version_id: raw.sku_version_id,
     sku_code: raw.sku_code_snapshot, sku_version: raw.sku_version_snapshot,
-    pallets_required: raw.pallets_required, pcs: raw.pcs, pcs_per_sleeve: raw.pcs_per_sleeve,
+    pallets_required: raw.pallets_required, po_trays: raw.po_trays, pcs: raw.pcs, pcs_per_sleeve: raw.pcs_per_sleeve,
     production_runs: flattenLinkedRuns(raw.production_runs),
     picking_request_id: req?.id ?? null,
     status: (req?.status as GoodsOutwardLineItem["status"]) || "pending",
@@ -1807,7 +1808,7 @@ function flattenGoLineItem(raw: RawGoLineItem): GoodsOutwardLineItem {
 }
 
 const GO_LIST_SELECT =
-  `id,shipment_number,container_number,customer,created_at,line_items:customer_shipment_line_items(${GO_LINE_ITEM_SELECT})`;
+  `id,shipment_number,container_number,customer,customer_po,sales_order_number,po_trays,created_at,line_items:customer_shipment_line_items(${GO_LINE_ITEM_SELECT})`;
 
 function flattenGoListItem(raw: RawGoShipment): GoodsOutwardListItem {
   const lineItems = (raw.line_items || []).map(flattenGoLineItem);
@@ -1816,6 +1817,7 @@ function flattenGoListItem(raw: RawGoShipment): GoodsOutwardListItem {
   const sku_summary = Array.from(new Set(lineItems.map((li) => li.sku_code).filter(Boolean))).join(", ");
   return {
     id: raw.id, shipment_number: raw.shipment_number, container_number: raw.container_number, customer: raw.customer,
+    customer_po: raw.customer_po, sales_order_number: raw.sales_order_number, po_trays: raw.po_trays,
     sku_summary,
     pallets_required_total: lineItems.reduce((sum, li) => sum + (li.pallets_required || 0), 0),
     pallets_picked_total: lineItems.reduce((sum, li) => sum + li.picks.length, 0),
@@ -1831,7 +1833,7 @@ async function listGoodsOutwardSb(
   let q = supabase.from("customer_shipments").select(GO_LIST_SELECT, { count: "exact" }).order("created_at", { ascending: false });
   if (params.search) {
     const like = ilikeTerm(params.search);
-    q = q.or(`customer.ilike.${like},container_number.ilike.${like},shipment_number.ilike.${like}`);
+    q = q.or(`customer.ilike.${like},container_number.ilike.${like},shipment_number.ilike.${like},customer_po.ilike.${like},sales_order_number.ilike.${like}`);
   }
   if (params.date) {
     q = q.gte("created_at", `${params.date}T00:00:00`).lte("created_at", `${params.date}T23:59:59`);
@@ -1846,7 +1848,7 @@ async function getGoodsOutwardSb(id: string): Promise<GoodsOutwardDetail> {
   const { data, error } = await supabase
     .from("customer_shipments")
     .select(
-      `id,shipment_number,container_number,customer,created_at,line_items:customer_shipment_line_items(${GO_LINE_ITEM_SELECT}),` +
+      `id,shipment_number,container_number,customer,customer_po,sales_order_number,po_trays,created_at,line_items:customer_shipment_line_items(${GO_LINE_ITEM_SELECT}),` +
       // Only the detail read embeds this (not GO_LIST_SELECT) -- the list
       // rows don't need per-shipment inspection status, only this panel
       // does, same minimal-footprint choice Goods Receipt's own
@@ -1860,6 +1862,7 @@ async function getGoodsOutwardSb(id: string): Promise<GoodsOutwardDetail> {
   const lineItems = (raw.line_items || []).map(flattenGoLineItem);
   return {
     id: raw.id, shipment_number: raw.shipment_number, container_number: raw.container_number, customer: raw.customer,
+    customer_po: raw.customer_po, sales_order_number: raw.sales_order_number, po_trays: raw.po_trays,
     created_at: raw.created_at, line_items: lineItems, status: aggregateGoStatus(lineItems),
     outward_inspection: flattenOutwardInspection(raw.outward_inspection),
   };
@@ -1890,11 +1893,14 @@ type RawPackingListShipment = {
   po_date: string | null;
   pi_number: string | null;
   ship_to_address: string | null;
+  trailer_number: string | null;
+  outward_inspection?: { truck_number: string | null } | { truck_number: string | null }[] | null;
   line_items: RawPackingListLineItem[];
 };
 
 const PACKING_LIST_SELECT =
-  "id,shipment_number,customer,po_number,po_date,pi_number,ship_to_address," +
+  "id,shipment_number,customer,po_number,po_date,pi_number,ship_to_address,trailer_number," +
+  "outward_inspection:outward_vehicle_inspections(truck_number)," +
   "line_items:customer_shipment_line_items(id,sku_code_snapshot,uom,total_combo," +
   "sku_code:sku_codes(sku_code,description)," +
   "sku_version:sku_versions(hs_code,case_size,prod_pcs_per_sleeve,prod_sleeve_per_case))";
@@ -1933,6 +1939,10 @@ async function getPackingListDataSb(shipmentId: string): Promise<PackingListData
     po_date: raw.po_date,
     pi_number: raw.pi_number,
     ship_to_address: raw.ship_to_address,
+    // the Trailer / Truck No. typed here, else the truck number already recorded on the Outward Vehicle Inspection
+    trailer_number: raw.trailer_number
+      || (Array.isArray(raw.outward_inspection) ? raw.outward_inspection[0]?.truck_number : raw.outward_inspection?.truck_number)
+      || null,
     line_items,
   };
 }

@@ -1637,6 +1637,8 @@ export interface GoodsOutwardLineItem {
   sku_code: string | null;
   sku_version: string | null;
   pallets_required: number;
+  /** Trays ordered on the Zoho sales order for this SKU (reference only). */
+  po_trays: number | null;
   pcs: number | null;
   pcs_per_sleeve: string | null;
   production_runs: LinkedProductionRun[];
@@ -1654,6 +1656,10 @@ export interface GoodsOutwardListItem {
   shipment_number: string;
   container_number: string;
   customer: string;
+  /** Fieldale: the Zoho sales order's Reference# (the customer's PO), its SO number, and the trays ordered (a reference). Migration 0123. */
+  customer_po: string | null;
+  sales_order_number: string | null;
+  po_trays: number | null;
   sku_summary: string;
   pallets_required_total: number;
   pallets_picked_total: number;
@@ -1684,6 +1690,9 @@ export interface GoodsOutwardDetail {
   shipment_number: string;
   container_number: string;
   customer: string;
+  customer_po: string | null;
+  sales_order_number: string | null;
+  po_trays: number | null;
   created_at: string;
   line_items: GoodsOutwardLineItem[];
   status: "pending" | "partial" | "complete";
@@ -1729,6 +1738,7 @@ export interface PackingListData {
   po_date: string | null;
   pi_number: string | null;
   ship_to_address: string | null;
+  trailer_number: string | null;
   line_items: PackingListLineItem[];
 }
 
@@ -1737,6 +1747,7 @@ export interface PackingListSavePayload {
   po_date: string | null;
   pi_number: string | null;
   ship_to_address: string | null;
+  trailer_number?: string | null;
   // 2026-09-28 -- hs_code/case_size/trays_per_sleeve/sleeves_per_combo are
   // still "once per SKU Version" reference data (see
   // packing_list_service.save_packing_list_fields): a value sent here is

@@ -247,6 +247,11 @@ export default function GoodsOutwardDetailPanel({
             <div className="detail-grid">
               <Kv label={T.shipmentNumber} value={<span className="mono">{record.shipment_number}</span>} />
               <Kv label="Customer / Recipient" value={record.customer} />
+              {(record.customer_po || record.sales_order_number) && (
+                <Kv label="Customer PO" value={<span className="mono">{record.customer_po || "—"}</span>} />
+              )}
+              {record.sales_order_number && <Kv label="Sales Order" value={<span className="mono">{record.sales_order_number}</span>} />}
+              {record.po_trays != null && <Kv label="Trays on PO (reference)" value={record.po_trays.toLocaleString()} />}
               <Kv label="Date" value={new Date(record.created_at).toLocaleDateString()} />
               <Kv label="Status" value={<StatusBadge status={record.status} />} />
             </div>
@@ -259,7 +264,7 @@ export default function GoodsOutwardDetailPanel({
                 <tr>
                   <th>{T.sku}</th><th style={{ width: 90 }}>Required</th>
                   <th style={{ width: 80 }}>Picked</th><th style={{ width: 90 }}>Remaining</th>
-                  <th>Trays</th>{!isFactory && <th>Trays per Sleeve</th>}<th style={{ width: 100 }}>Status</th>
+                  <th>Trays</th>{record.po_trays != null && <th>Trays on PO</th>}{!isFactory && <th>Trays per Sleeve</th>}<th style={{ width: 100 }}>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -270,6 +275,7 @@ export default function GoodsOutwardDetailPanel({
                     <td>{li.picks.length}</td>
                     <td>{Math.max(li.pallets_required - li.picks.length, 0)}</td>
                     <td>{li.pcs ?? "—"}</td>
+                    {record.po_trays != null && <td>{li.po_trays != null ? li.po_trays.toLocaleString() : "—"}</td>}
                     {!isFactory && <td>{li.pcs_per_sleeve || "—"}</td>}
                     <td><StatusBadge status={li.status} /></td>
                   </tr>

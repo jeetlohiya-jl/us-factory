@@ -197,7 +197,7 @@ def save_packing_list(
     packing_list_service.save_packing_list_fields(
         db, shipment,
         po_number=body.po_number, po_date=body.po_date, pi_number=body.pi_number,
-        ship_to_address=body.ship_to_address,
+        ship_to_address=body.ship_to_address, trailer_number=body.trailer_number,
         line_items=[li.model_dump() for li in body.line_items],
     )
     db.commit()
