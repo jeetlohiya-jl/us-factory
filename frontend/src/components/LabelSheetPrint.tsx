@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { QrLabel } from "@/lib/qrLabels";
 import {
-  DEFAULT_SHEET_SETTINGS, SHEET_PER_PAGE, loadSheetSettings, printLabelSheet, saveSheetSettings, sheetCount, type SheetSettings,
+  DEFAULT_SHEET_SETTINGS, SHEET_PER_PAGE, loadSheetSettings, printLabelSheet, printLabels4x6, saveSheetSettings, sheetCount, type SheetSettings,
 } from "@/lib/sheetPrint";
 
 /**
@@ -31,8 +31,19 @@ export default function LabelSheetPrint({ labels, disabled }: { labels: () => Qr
     } finally { setBusy(false); }
   }
 
+  async function go4x6() {
+    setErr(null); setBusy(true);
+    try { await printLabels4x6(labels()); }
+    catch (e) { setErr(e instanceof Error ? e.message : "Could not prepare the labels"); }
+    finally { setBusy(false); }
+  }
+
   return (
     <>
+      <button className="btn btn-secondary" disabled={disabled || n === 0 || busy} onClick={go4x6}
+        title="One label per 4 x 6 in page. In the print dialog choose paper 4 x 6 in, margins none, scale 100%.">
+        {busy ? "Preparing…" : `Print 4×6 (${n})`}
+      </button>
       <button className="btn btn-primary" disabled={disabled || n === 0} onClick={() => { setS(loadSheetSettings()); setOpen(true); }}>
         Print on label sheet ({n})
       </button>
