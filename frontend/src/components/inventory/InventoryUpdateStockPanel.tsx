@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { InventoryListItem } from "@/lib/types";
+import { unitLabel } from "@/lib/units";
 
 /**
  * "Update Stock" -- enter the current stock for one or many SKUs at once (a stock count).
@@ -105,7 +106,7 @@ export default function InventoryUpdateStockPanel({ onClose, onSaved }: { onClos
                 <tr key={i.id}>
                   <td><input type="checkbox" checked={i.id in picked} onChange={() => toggle(i.id)} /></td>
                   <td>{i.sku}{i.sku_code ? <span className="hint-text mono"> {i.sku_code}</span> : null}</td>
-                  <td>{i.uom}</td>
+                  <td>{unitLabel(i.uom)}</td>
                   <td>{fmt(i.quantity)}</td>
                   <td>
                     <input

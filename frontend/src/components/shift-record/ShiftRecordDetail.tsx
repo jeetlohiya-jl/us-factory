@@ -3,6 +3,7 @@ import type { ShiftRecordDetail } from "@/lib/types";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import LabelImageButtons from "@/components/LabelImageButtons";
+import { unitLabel } from "@/lib/units";
 
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
@@ -52,7 +53,7 @@ export default function ShiftRecordDetailPanel({ record, canDelete, canEdit, can
                   <tr key={m.id}>
                     <td>{m.sku_code || "—"}</td>
                     <td className="mono">{m.pallet_display_id || "—"}{!m.fully_consumed ? " (part)" : ""}</td>
-                    <td>{fmt(m.quantity)} {m.unit}</td>
+                    <td>{fmt(m.quantity)} {unitLabel(m.unit)}</td>
                     <td>{m.inventory_quantity != null ? fmt(m.inventory_quantity) : "—"}</td>
                   </tr>
                 ))}

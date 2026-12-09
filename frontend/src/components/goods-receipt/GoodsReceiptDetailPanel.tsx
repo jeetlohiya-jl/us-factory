@@ -11,6 +11,7 @@ import GrBatchNumbersDialog from "./GrBatchNumbersDialog";
 import { useProduct } from "@/lib/productContext";
 import { GoodsReceiptStatusBadge } from "./GoodsReceiptStatusBadge";
 import { T, categoryLabel, statusLabel } from "@/lib/terms";
+import { unitLabel } from "@/lib/units";
 
 // Display only -- INWARD_CATEGORY_LABELS is typed for just the 7 Inward
 // QC categories (tray/lnp_tray/film/pad/polybag/cfb/glue), so it renders
@@ -406,7 +407,7 @@ export default function GoodsReceiptDetailPanel({
                         <td className="mono">{e.shipment_number || <span className="badge partial">Missing</span>}</td>
                         <td className="mono">{e.sku_code || "—"}</td>
                         <td>{e.category ? entryCategoryLabel(e) : <span className="hint-text" style={{ margin: 0 }}>Choose at inward</span>}</td>
-                        <td>{fmt(e.po_quantity)} {e.unit}</td>
+                        <td>{fmt(e.po_quantity)} {unitLabel(e.unit)}</td>
                         <td>
                           {/* A tray's received quantity IS its pallet count; other
                               materials show their quantity plus the pallets it came on --
@@ -414,8 +415,8 @@ export default function GoodsReceiptDetailPanel({
                               full-wizard materials); an auto-shipment entry received by
                               Quantity + Unit instead (2026-09-30) has none to show. */}
                           {e.received_quantity == null ? "—"
-                            : isTray(e) || e.pallet_count == null ? `${fmt(e.received_quantity)} ${e.unit}`
-                            : `${fmt(e.received_quantity)} ${e.unit} · ${e.pallet_count} pallet${e.pallet_count === 1 ? "" : "s"}`}
+                            : isTray(e) || e.pallet_count == null ? `${fmt(e.received_quantity)} ${unitLabel(e.unit)}`
+                            : `${fmt(e.received_quantity)} ${unitLabel(e.unit)} · ${e.pallet_count} pallet${e.pallet_count === 1 ? "" : "s"}`}
                           {e.received_quantity != null && e.received_quantity < e.po_quantity && (
                             <span className="badge partial" style={{ marginLeft: 6 }}>Short</span>
                           )}

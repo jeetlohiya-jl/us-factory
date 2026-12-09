@@ -2,6 +2,7 @@
 import type { SkuCode, QuantityUnit } from "@/lib/types";
 import { QUANTITY_UNITS } from "@/lib/types";
 import { T } from "@/lib/terms";
+import { unitLabel } from "@/lib/units";
 
 export interface EditableLineItem {
   sku_code_id: string;
@@ -71,7 +72,7 @@ export default function LineItemsEditor({
               </td>
               <td>
                 <select disabled={disabled} value={item.unit} onChange={(e) => update(i, { unit: e.target.value as QuantityUnit })}>
-                  {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                  {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                 </select>
               </td>
               <td>{!disabled && <a className="btn-tertiary" onClick={() => removeRow(i)}>Remove</a>}</td>

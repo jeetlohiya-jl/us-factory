@@ -6,6 +6,7 @@ import { useMe } from "@/lib/useMe";
 import type { Category, QuantityUnit, SkuCode, SkuVersion } from "@/lib/types";
 import { QUANTITY_UNITS, skuFamily } from "@/lib/types";
 import { MODULE_NAMES, T } from "@/lib/terms";
+import { unitLabel } from "@/lib/units";
 
 // Production Details reference attributes (migration 0013) -- entered once
 // here per SKU Version, then autopopulated (never re-entered) on every
@@ -482,7 +483,7 @@ export default function SkusPage() {
                     {canEdit ? (
                       <select value={s.default_unit || ""} onChange={(e) => handleDefaultUnitChange(s, e.target.value)}>
                         <option value="">—</option>
-                        {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                        {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                       </select>
                     ) : (s.default_unit || "—")}
                   </td>

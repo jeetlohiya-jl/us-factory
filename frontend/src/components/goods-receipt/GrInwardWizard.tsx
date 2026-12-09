@@ -9,6 +9,7 @@ import GrCoaField from "./GrCoaField";
 import { statusLabel } from "@/lib/terms";
 import { useProduct } from "@/lib/productContext";
 import { isTray, needsCoa, needsStage } from "./GoodsReceiptDetailPanel";
+import { unitLabel } from "@/lib/units";
 
 /**
  * Goods Receipt's own "Inward" flow (2026-09-28) -- a fork of
@@ -366,12 +367,12 @@ export default function GrInwardWizard({
                   </div>
                   <div>
                     <div className="detail-kv-label">PO Quantity</div>
-                    <div className="detail-kv-value">{entry.po_quantity} {entry.unit}</div>
+                    <div className="detail-kv-value">{entry.po_quantity} {unitLabel(entry.unit)}</div>
                   </div>
                   {isRemainingDelivery && (
                     <div>
                       <div className="detail-kv-label">Left to Receive</div>
-                      <div className="detail-kv-value">{leftToReceive} {entry.unit}</div>
+                      <div className="detail-kv-value">{leftToReceive} {unitLabel(entry.unit)}</div>
                     </div>
                   )}
                 </div>

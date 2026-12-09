@@ -4,6 +4,7 @@ import type { GoodsReceiptEntry, QuantityUnit } from "@/lib/types";
 import { QUANTITY_UNITS } from "@/lib/types";
 import GrCoaField from "./GrCoaField";
 import { needsCoa } from "./GoodsReceiptDetailPanel";
+import { unitLabel } from "@/lib/units";
 
 export type QuickInwardSubmission =
   | { kind: "pallets"; pallets: number; qrQuantity: number; pcsPerBox: number; boxesPerPallet: number }
@@ -145,7 +146,7 @@ export default function GrQuickInwardForm({
               </div>
               <div>
                 <div className="detail-kv-label">PO Quantity</div>
-                <div className="detail-kv-value">{entry.po_quantity} {entry.unit}</div>
+                <div className="detail-kv-value">{entry.po_quantity} {unitLabel(entry.unit)}</div>
               </div>
             </div>
           </div>
@@ -179,7 +180,7 @@ export default function GrQuickInwardForm({
                 <div className="field">
                   <label>Unit <span style={{ color: "var(--red)" }}>*</span></label>
                   <select disabled={!canEdit || busy} value={unit} onChange={(e) => setUnit(e.target.value as QuantityUnit)}>
-                    {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                   </select>
                 </div>
                 {usesPallets && (
@@ -206,7 +207,7 @@ export default function GrQuickInwardForm({
                 <div className="field">
                   <label>Unit <span style={{ color: "var(--red)" }}>*</span></label>
                   <select disabled={!canEdit || busy} value={unit} onChange={(e) => setUnit(e.target.value as QuantityUnit)}>
-                    {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    {QUANTITY_UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                   </select>
                 </div>
               </>

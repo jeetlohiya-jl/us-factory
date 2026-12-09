@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { ProductionDetail, QuantityUnit } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
+import { unitLabel } from "@/lib/units";
 
 /**
  * Phase 5 -- the "unlock after save" confirmation: saving a Production
@@ -143,13 +144,13 @@ export default function ConsumptionConfirmModal({
                             onChange={(e) => setDraftUnit((prev) => ({ ...prev, [r.id]: e.target.value as QuantityUnit }))}
                           >
                             <option value="Pallets">Pallets</option>
-                            <option value="Kgs">Kgs</option>
+                            <option value="Kgs">{unitLabel("Kgs")}</option>
                             <option value="Units">Units</option>
                             <option value="Bags">Bags</option>
                           </select>
                         </div>
                       ) : (
-                        <span className="hint-text">{r.quantity} {r.unit}</span>
+                        <span className="hint-text">{r.quantity} {unitLabel(r.unit)}</span>
                       )}
                     </td>
                   </tr>
