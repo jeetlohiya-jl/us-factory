@@ -288,7 +288,7 @@ export default function GoodsOutwardDetailPanel({
             <div className="detail-card">
               <h3>Pick FG Pallets</h3>
               <div className="hint-text" style={{ marginBottom: 10 }}>
-                Scan any FG pallet QR for this shipment — it will automatically be matched to the correct SKU/Version line item above. Over-picking and duplicate picks are blocked.
+                Scan any FG pallet QR, or type the batch line printed under it (e.g. 3P-11032026-B-P1), for this shipment — it will automatically be matched to the correct SKU/Version line item above. Over-picking and duplicate picks are blocked.
               </div>
               {error && <div className="hint-text" style={{ display: "block", color: "var(--red)", fontWeight: 700, marginBottom: 10 }}>{error}</div>}
               {!pendingPick ? (
