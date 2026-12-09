@@ -95,6 +95,7 @@ def save_packing_list_fields(
     pi_number: str | None,
     ship_to_address: str | None,
     line_items: list[dict],
+    trailer_number: str | None = None,
 ) -> models.CustomerShipment:
     """Persists the operator-entered packing-list fields. Caller commits,
     same convention as every other *_service.py save function here."""
@@ -102,6 +103,7 @@ def save_packing_list_fields(
     shipment.po_date = po_date
     shipment.pi_number = (pi_number or "").strip() or None
     shipment.ship_to_address = (ship_to_address or "").strip() or None
+    shipment.trailer_number = (trailer_number or "").strip() or None
 
     by_id = {str(li.id): li for li in shipment.line_items}
     for entry in line_items:
@@ -271,6 +273,7 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         [Paragraph("Ship To", label_style), _addr_paragraph(ship_to)],
         [Paragraph("PO No.", label_style), _addr_paragraph(shipment.po_number)],
         [Paragraph("PO Date", label_style), _addr_paragraph(ship_date if shipment.po_date else None)],
+        [Paragraph("Trailer / Truck No.", label_style), _addr_paragraph(shipment.trailer_number)],
     ]
     shipment_table = Table(shipment_rows, colWidths=[label_w, value_w])
     shipment_table.setStyle(_kv_row_style())

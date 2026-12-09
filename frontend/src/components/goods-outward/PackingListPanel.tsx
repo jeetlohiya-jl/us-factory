@@ -61,6 +61,7 @@ export default function PackingListPanel({
   const [poNumber, setPoNumber] = useState("");
   const [poDate, setPoDate] = useState("");
   const [shipTo, setShipTo] = useState("");
+  const [trailer, setTrailer] = useState("");
   // 2026-09-28 -- hs_code/case_size/trays_per_sleeve/sleeves_per_combo
   // joined in here too: pre-filled from the SKU Version when it's already
   // been entered on the SKU Names admin screen, but now editable right here
@@ -85,6 +86,7 @@ export default function PackingListPanel({
         setPoNumber(d.po_number || "");
         setPoDate(d.po_date || "");
         setShipTo(d.ship_to_address || d.customer_address || "");
+        setTrailer(d.trailer_number || "");
         setLineEdits(
           Object.fromEntries(
             d.line_items.map((li) => [li.id, {
@@ -134,6 +136,7 @@ export default function PackingListPanel({
         po_date: poDate || null,
         pi_number: null,
         ship_to_address: shipTo.trim() || null,
+        trailer_number: trailer.trim() || null,
         line_items: data.line_items.map((li) => ({
           id: li.id,
           uom: (lineEdits[li.id]?.uom || "").trim() || null,
@@ -191,6 +194,11 @@ export default function PackingListPanel({
                   <div className="field">
                     <label>PO Date</label>
                     <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label>Trailer / Truck No.</label>
+                    <input value={trailer} onChange={(e) => setTrailer(e.target.value)} placeholder="e.g. TRL-4821" />
+                    <div className="hint-text" style={{ margin: "4px 0 0" }}>Printed on the packing list. Starts from the truck number on the Outward Vehicle Inspection, if one is recorded.</div>
                   </div>
                 </div>
               </div>

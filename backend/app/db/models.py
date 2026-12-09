@@ -1347,6 +1347,13 @@ class CustomerShipment(ProductScoped, Base):
     po_date = Column(Date, nullable=True)
     pi_number = Column(Text, nullable=True)
     ship_to_address = Column(Text, nullable=True)
+    # 2026-12-08 (migration 0123) -- Trailer / Truck No. printed on the packing list; and, for a Fieldale Zoho Sales Order
+    # that created this record: the customer's PO (Reference#), the SO number, its Zoho id and the trays ordered (a reference).
+    trailer_number = Column(Text, nullable=True)
+    customer_po = Column(Text, nullable=True)
+    sales_order_number = Column(Text, nullable=True)
+    zoho_salesorder_id = Column(Text, nullable=True)
+    po_trays = Column(Integer, nullable=True)
 
     line_items = relationship(
         "CustomerShipmentLineItem", back_populates="customer_shipment",
@@ -1374,6 +1381,8 @@ class CustomerShipmentLineItem(Base):
     # fixed SKU constant), same "genuinely new, not derived from SkuVersion"
     # convention as pcs/pcs_per_sleeve above (Section 13).
     uom = Column(Text, nullable=True)
+    # trays ordered on the Zoho Sales Order for this line (migration 0123) -- a reference only
+    po_trays = Column(Integer, nullable=True)
     total_combo = Column(Numeric, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
 

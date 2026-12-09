@@ -1059,6 +1059,7 @@ class PackingListSaveIn(BaseModel):
     po_date: Optional[date_type] = None
     pi_number: Optional[str] = None
     ship_to_address: Optional[str] = None
+    trailer_number: Optional[str] = None
     line_items: list[PackingListLineItemIn] = []
 
 

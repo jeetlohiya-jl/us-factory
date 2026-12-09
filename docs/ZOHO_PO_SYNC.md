@@ -72,3 +72,24 @@ In Factory → Setup: the **vendor** (e.g. MIDA, with its country — it sets th
 pallet QR prefix) and every **SKU** with its **SKU Code** (e.g. 3P = CMP0003P) and
 version. A line whose SKU isn't set up is skipped and listed in the receipt's
 sync notes.
+
+---
+
+# Zoho Books Sales Orders (Fieldale) → Factory Goods Outward
+
+Every Zoho **Sales Order** for **Fieldale** appears in Factory → Goods Outward as a **Pending** record:
+
+| Goods Outward | From the Zoho Sales Order |
+|---|---|
+| Customer PO | the order's **Reference#** (the PO number Fieldale gave); the SO number is shown under it |
+| Trays (reference) | the sum of the line quantities (trays) -- shown for reference, with the trays on each line |
+| One line per SKU | item code → SKU Code (else the name's first word → SKU Name); pallets = trays ÷ Trays per Pallet, rounded up |
+| Shipment Number | starts as the SO number -- **edit it to the real shipment number** (e.g. CIPI-261204001) |
+
+Orders for any other customer are ignored. Draft orders wait until confirmed; a void order removes its pending
+record (never one that has picks). A record with picks is never changed, except for its Customer PO / trays reference.
+
+Setup (once): run migration `0123_fieldale_sales_orders_trailer.sql`; `npx supabase functions deploy zoho-so-sync --no-verify-jwt`
+(uses the same `ZOHO_WEBHOOK_SECRET` as the PO sync); in Zoho Books → Settings → Automation → Webhooks → New Webhook: module
+**Sales Order**, POST, URL `https://<project ref>.supabase.co/functions/v1/zoho-so-sync`, header `x-zoho-webhook-secret`,
+Body **Default Payload**; then Workflow Rules → New Rule on **Sales Orders**, "Created or Edited", action = that webhook.
