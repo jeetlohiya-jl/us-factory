@@ -105,7 +105,7 @@ async function printHtml(html: string): Promise<void> {
 }
 
 /**
- * One label per 4 x 6 in page (portrait), for a 4x6 label printer or plain paper: a big QR (3.7 in) with the batch line underneath,
+ * One label per 4 x 6 in page (portrait), for a 4x6 label printer or plain paper: a big QR (3.7 in) with the batch line (and, from a Shift Record, the pallet number) underneath,
  * the whole group centred on the label. Each label is its own page, so the print dialog produces N separate 4 x 6 prints. Pick the
  * printer's 4 x 6 in paper, margins none, scale 100%.
  */
@@ -114,8 +114,17 @@ export async function printLabels4x6(labels: QrLabel[]): Promise<void> {
   const images = await Promise.all(labels.map((l) => QRCode.toDataURL(l.payload, { margin: 0, width: 900, errorCorrectionLevel: "M" })));
   const fit = (t: string, max: number, min: number) => Math.max(min, Math.min(max, 3.7 / Math.max(1, t.length) * 1.7));
   const pages = labels.map((l, i) => {
-    const sub = l.sub ? `<div class="s" style="font-size:${fit(l.sub, 0.3, 0.16).toFixed(3)}in">${esc(l.sub)}</div>` : "";
-    return `<section class="page"><img src="${images[i]}"><div class="t" style="font-size:${fit(l.text, 0.55, 0.2).toFixed(3)}in">${esc(l.text)}</div>${sub}</section>`;
+    let lines: string;
+    if (l.batch && l.pallet) {
+      // Batch + pallet, one size for both so the two lines line up
+      const b = `Batch : ${l.batch}`, pl = `Pallet : ${l.pallet}`;
+      const size = Math.min(fit(b, 0.4, 0.14), fit(pl, 0.4, 0.14)).toFixed(3);
+      lines = `<div class="t" style="font-size:${size}in">${esc(b)}</div><div class="s" style="font-size:${size}in">${esc(pl)}</div>`;
+    } else {
+      const sub = l.sub ? `<div class="s" style="font-size:${fit(l.sub, 0.3, 0.16).toFixed(3)}in">${esc(l.sub)}</div>` : "";
+      lines = `<div class="t" style="font-size:${fit(l.text, 0.55, 0.2).toFixed(3)}in">${esc(l.text)}</div>${sub}`;
+    }
+    return `<section class="page"><img src="${images[i]}">${lines}</section>`;
   });
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Labels 4x6</title><style>
     @page { size: 4in 6in; margin: 0 }
