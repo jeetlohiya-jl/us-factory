@@ -73,7 +73,14 @@ const json = (status: number, body: unknown) =>
 export async function handle(req: Request, env: Env, f: Fetch = fetch): Promise<Response> {
   const url = new URL(req.url);
   const secret = req.headers.get("x-zoho-webhook-secret") || url.searchParams.get("secret");
-  if (!env.ZOHO_WEBHOOK_SECRET || secret !== env.ZOHO_WEBHOOK_SECRET) return json(401, { error: "unauthorized" });
+  if (!env.ZOHO_WEBHOOK_SECRET || secret !== env.ZOHO_WEBHOOK_SECRET) {
+    // Never log the secret itself -- only whether it was sent and how long it is, so a mismatch (or a stray space) shows up in the logs.
+    console.log(JSON.stringify({
+      unauthorized: true, secret_configured: !!env.ZOHO_WEBHOOK_SECRET, header_present: !!secret,
+      header_length: secret ? secret.length : 0, expected_length: env.ZOHO_WEBHOOK_SECRET ? env.ZOHO_WEBHOOK_SECRET.length : 0,
+    }));
+    return json(401, { error: "unauthorized" });
+  }
   if (req.method !== "POST") return json(405, { error: "POST only" });
   try {
     const { so, shape } = await readSalesOrder(req);
