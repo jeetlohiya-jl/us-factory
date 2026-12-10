@@ -4,7 +4,7 @@
  * Label Pro's "Print by Photo" on the MakeID D50 (Android tablet). Made on
  * the device (qrcode, loaded only when used); no server call.
  */
-export type QrLabel = { payload: string; text: string; sub?: string; /** file name only (never printed); defaults to text */ name?: string };
+export type QrLabel = { payload: string; text: string; sub?: string; /** 4x6 label only: printed as "Batch : ..." and "Pallet : ..." under the QR */ batch?: string; pallet?: string; /** file name only (never printed); defaults to text */ name?: string };
 
 // ---------------------------------------------------------------------------
 // Label IMAGES, for label-printer apps that print a picture (e.g. MakeID
