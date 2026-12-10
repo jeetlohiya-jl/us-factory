@@ -22,6 +22,7 @@ the SKU Names admin screen (migration 0058) -- never re-entered here.
 """
 import io
 import os
+import re
 import uuid
 from decimal import Decimal, InvalidOperation
 
@@ -30,7 +31,8 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.db import models
@@ -189,6 +191,50 @@ def _addr_paragraph(text: str | None, bold_first_line: bool = False):
         return Paragraph("—", style)
     lines = [l.strip() for l in text.replace("\r\n", "\n").split("\n") if l.strip()]
     return Paragraph("<br/>".join(lines) or "—", style)
+
+
+def _picked_pallet_rows(db: Session, shipment: models.CustomerShipment) -> list[tuple[str, str]]:
+    """Every pallet picked against this shipment, as (batch line, pallet number), in pick order.
+
+    The batch line is the one printed under each FG QR: SKU - date (MMDDYYYY) - shift letter - machine, e.g. 3P-11032026-A-P1,
+    built from the Shift Record that produced the pallet. A pallet with no Shift Record falls back to its stored batch code."""
+    picks = (
+        db.query(models.ShipmentPickingPick)
+        .join(models.ShipmentPickingRequest, models.ShipmentPickingRequest.id == models.ShipmentPickingPick.shipment_picking_request_id)
+        .options(joinedload(models.ShipmentPickingPick.pallet))
+        .filter(models.ShipmentPickingRequest.customer_shipment_id == shipment.id)
+        .order_by(models.ShipmentPickingPick.picked_at, models.ShipmentPickingPick.id)
+        .all()
+    )
+    pallets = [pk.pallet for pk in picks if pk.pallet is not None]
+    if not pallets:
+        return []
+    src = db.execute(
+        text(
+            "select p.id as pallet_id, sr.record_date, sr.shift, mc.code as machine "
+            "from pallets p "
+            "left join shift_records sr on sr.qr_generation_id = p.source_qr_generation_id "
+            "left join machines mc on mc.id = sr.machine_id "
+            "where p.id in :ids"
+        ).bindparams(bindparam("ids", expanding=True)),
+        {"ids": [pl.id for pl in pallets]},
+    ).all()
+    by_pallet = {}
+    for r in src:
+        by_pallet.setdefault(r.pallet_id, r)
+    rows: list[tuple[str, str]] = []
+    for pl in pallets:
+        r = by_pallet.get(pl.id)
+        batch = "—"
+        if r is not None and r.record_date is not None and r.shift:
+            shift = re.sub(r"^shift\s*", "", str(r.shift), flags=re.I).strip()
+            batch = "-".join(
+                x for x in [pl.sku_code_snapshot, r.record_date.strftime("%m%d%Y"), shift, r.machine] if x
+            )
+        elif pl.batch_code:
+            batch = pl.batch_code
+        rows.append((batch, pl.display_id))
+    return rows
 
 
 def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) -> bytes:
@@ -381,6 +427,33 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         goods_table,
         *footer_flowables,
     ]
+
+    # -- Page 2: every pallet picked for this shipment (No. / Batch number / Pallet number) --------------------------
+    picked_rows = _picked_pallet_rows(db, shipment)
+    if picked_rows:
+        h_style = ParagraphStyle("pk_h", fontName="Times-Bold", fontSize=10.5, leading=13, alignment=TA_CENTER)
+        c_style = ParagraphStyle("pk_c", fontName="Times-Roman", fontSize=10.5, leading=13, alignment=TA_CENTER)
+        pk_data = [[Paragraph("No.", h_style), Paragraph("Batch Number", h_style), Paragraph("Pallet Number", h_style)]]
+        for n, (batch, pallet_no) in enumerate(picked_rows, start=1):
+            pk_data.append([Paragraph(str(n), c_style), Paragraph(batch, c_style), Paragraph(pallet_no, c_style)])
+        pk_widths = [usable_width * 0.12, usable_width * 0.44, usable_width * 0.44]
+        pk_table = Table(pk_data, colWidths=pk_widths, repeatRows=1)
+        pk_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), SECTION_BG),
+            ("GRID", (0, 0), (-1, -1), 0.75, BLACK),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]))
+        count_style = ParagraphStyle("pk_n", fontName="Times-Bold", fontSize=10.5, leading=13, alignment=TA_RIGHT)
+        story += [
+            PageBreak(),
+            _section_bar(f"PICKED PALLETS  -  {shipment.shipment_number}", usable_width),
+            Spacer(1, 7),
+            pk_table,
+            Spacer(1, 6),
+            Paragraph(f"Total pallets: {len(picked_rows)}", count_style),
+        ]
 
     def _border(canvas, _doc):
         canvas.saveState()
