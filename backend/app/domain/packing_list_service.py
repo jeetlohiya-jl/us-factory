@@ -1,10 +1,9 @@
 """
-Goods Outward -- "Print Packing List" (2026-09-25).
+Goods Outward -- "Print Packing List" (2026-09-25; redesigned 2026-12-10).
 
-Replicates Cirkla's own "Last Mile Packing List" document exactly (same
-layout, colors, fonts, placement -- built from a real sample the business
-supplied), using reportlab, the same PDF library already used for the
-Traceability export (traceability_service.py) -- no new dependency.
+The document is drawn by packing_list_pdf.py (a pure renderer, measured from the approved reference
+Packing_List_CIPI-261204001.pdf: Inter / Fraunces / JetBrains Mono, green bars, yellow total, two-column pallet
+appendix). This module only gathers the shipment's values from the database and hands them over.
 
 Two entry points, called in sequence by api/customer_shipment.py:
   1. save_packing_list_fields -- persists the operator-entered fields (PO
@@ -13,12 +12,12 @@ Two entry points, called in sequence by api/customer_shipment.py:
      re-entry.
   2. generate_packing_list_pdf -- pure read-and-render off whatever is
      currently saved, computing the two derived columns (Trays/Combo,
-     Total Quantity (Trays)) at render time rather than storing them again.
+     Total Trays) at render time rather than storing them again.
 
-Everything else on the goods-details table (SKU No., Description, HS Code,
-Case Size, Trays/Sleeve, Sleeves/Combo) is read straight from the SKU
-Version / SKU Code reference data an operator already filled in once via
-the SKU Names admin screen (migration 0058) -- never re-entered here.
+Everything on the goods-details table (SKU No., Description, case size, trays/sleeve, sleeves/combo) is read straight
+from the SKU Version / SKU Code reference data an operator already filled in once via the SKU Names admin screen
+(migration 0058) -- never re-entered here. The reference layout has six columns, so case size, trays per sleeve and
+sleeves per combo are shown on the small grey line under each description.
 """
 import io
 import os
@@ -26,32 +25,14 @@ import re
 import uuid
 from decimal import Decimal, InvalidOperation
 
-from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
-from reportlab.lib.pagesizes import A4, landscape
-from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.units import mm
-from reportlab.platypus import Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.db import models
-
-ASSETS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets")
-LOGO_PATH = os.path.join(ASSETS_DIR, "cirkla_logo.png")
-# 2026-09-25 -- no seal/signature asset here by design: the corporate stamp
-# and signature are filled in by hand on the printed copy, never replicated
-# into the generated PDF. See generate_packing_list_pdf's footer.
-
-# Colors sampled directly from the supplied sample document.
-NAVY = colors.HexColor("#1F3864")
-SECTION_BG = colors.HexColor("#D9E2F3")
-BLACK = colors.black
+from app.domain import packing_list_pdf
 
 COMPANY_NAME = "Cirkla Inc."
-COMPANY_ADDRESS_LINES = ["1950 Fulenwider Rd, Gainesville, GA 30507"]
-
-GOODS_COL_WIDTHS_PCT = [0.10, 0.19, 0.07, 0.08, 0.16, 0.08, 0.08, 0.09, 0.15]
+COMPANY_ADDRESS = "1950 Fulenwider Rd, Gainesville, GA 30507"
 
 # 2026-12-08 -- fixed per FG SKU on the packing list (keyed by SKU Name): the SKU No. the customer (Fieldale) uses, and the
 # shipping case size in mm. They override whatever is stored on the SKU / SKU Version; any other SKU falls back to its own
@@ -66,15 +47,6 @@ PACKING_LIST_CASE_SIZE_MM = {
 def _sku_key(sc, snapshot) -> str:
     """The FG SKU Name (3D / 3P / 7S / 8P) of a line, from the SKU or the name saved on the line."""
     return ((sc.code if sc and sc.code else None) or snapshot or "").strip().upper()
-
-
-def _sized_image(path: str, width: float) -> Image:
-    """An Image flowable scaled to `width` with its native aspect ratio
-    preserved (avoids distorting the logo/seal)."""
-    from PIL import Image as PILImage
-    with PILImage.open(path) as im:
-        ratio = im.height / im.width
-    return Image(path, width=width, height=width * ratio)
 
 
 def _num(v) -> Decimal | None:
@@ -144,55 +116,6 @@ def save_packing_list_fields(
     return shipment
 
 
-def _kv_row_style():
-    # 2026-09-28 -- padding/leading re-tuned against a real reference copy
-    # ("Last mile packing list D61.pdf"), measured row-by-row with
-    # pdfplumber: a single-line row (Consignee/PO No./PO Date/PI No.) there
-    # is consistently ~19pt tall and a 3-line one (Address/Ship To) ~36pt.
-    # Row height here is (line count x leading) + top/bottom padding, and
-    # the label column's leading (12, reportlab's un-overridden default)
-    # is what a single-line row's height is actually driven by -- solving
-    # both measurements together gives ~3.5/3.5 padding plus a tightened
-    # 9.5 leading on the (multi-line) value cells, see _addr_paragraph.
-    return TableStyle([
-        ("FONTNAME", (0, 0), (0, -1), "Times-Bold"),
-        ("FONTNAME", (1, 0), (1, -1), "Times-Roman"),
-        ("FONTSIZE", (0, 0), (-1, -1), 10),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("GRID", (0, 0), (-1, -1), 0.75, BLACK),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
-    ])
-
-
-def _section_bar(title: str, width: float):
-    # 2026-09-28 -- same re-tuning pass: the reference's "SHIPMENT DETAILS"/
-    # "GOODS DETAILS" bars measure ~22.5pt tall, not this function's
-    # original 19pt (13pt leading + 3+3 padding) -- bumped to 4.5/4.5.
-    style = ParagraphStyle("section", fontName="Helvetica-Bold", fontSize=11, textColor=NAVY, leading=13)
-    t = Table([[Paragraph(title, style)]], colWidths=[width])
-    t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), SECTION_BG),
-        ("GRID", (0, 0), (-1, -1), 0.75, BLACK),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, -1), 4.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
-    ]))
-    return t
-
-
-def _addr_paragraph(text: str | None, bold_first_line: bool = False):
-    # leading tightened 12 -> 9.5 (see _kv_row_style's comment) so a 3-line
-    # address block doesn't dwarf the reference's own compact one.
-    style = ParagraphStyle("addr", fontName="Times-Roman", fontSize=10, leading=9.5)
-    if not text:
-        return Paragraph("—", style)
-    lines = [l.strip() for l in text.replace("\r\n", "\n").split("\n") if l.strip()]
-    return Paragraph("<br/>".join(lines) or "—", style)
-
-
 def _picked_pallet_rows(db: Session, shipment: models.CustomerShipment) -> list[tuple[str, str]]:
     """Every pallet picked against this shipment, as (batch line, pallet number), in pick order.
 
@@ -237,6 +160,19 @@ def _picked_pallet_rows(db: Session, shipment: models.CustomerShipment) -> list[
     return rows
 
 
+def _lines(text_value: str | None) -> list[str]:
+    """A stored multi-line address as its non-empty lines (kept exactly as entered)."""
+    if not text_value:
+        return []
+    return [ln.strip() for ln in text_value.replace("\r\n", "\n").split("\n") if ln.strip()]
+
+
+def _fmt_int(v: Decimal | None) -> str:
+    if v is None:
+        return ""
+    return f"{v.quantize(Decimal(1)) if v == v.to_integral_value() else v:,}"
+
+
 def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) -> bytes:
     # Re-load with everything needed in one shot.
     shipment = (
@@ -249,109 +185,16 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         .one()
     )
     customer = db.query(models.Customer).filter(models.Customer.name == shipment.customer).first()
-
-    page_size = landscape(A4)
-    usable_width = page_size[0] - 20 * mm
-
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buf, pagesize=page_size,
-        topMargin=10 * mm, bottomMargin=10 * mm, leftMargin=10 * mm, rightMargin=10 * mm,
-    )
-
-    # -- Header: logo left, company name/address centered -------------------
-    # 2026-09-29 -- previously a 2-column table (logo | company text), which
-    # left-shifted the "centered" company paragraph: centered within its own
-    # cell (from the logo's right edge to the page edge) is not the same as
-    # centered on the page. Fixed with a 3-column layout, logo | company text
-    # | blank spacer the same width as the logo column, so the middle
-    # column's own center lands on the true page center.
-    LOGO_COL_WIDTH = 45 * mm
-    company_style = ParagraphStyle("company", fontName="Times-Bold", fontSize=11, leading=14, alignment=TA_CENTER)
-    company_html = "<br/>".join([COMPANY_NAME] + COMPANY_ADDRESS_LINES)
-    if os.path.exists(LOGO_PATH):
-        logo_cell = _sized_image(LOGO_PATH, 34 * mm)
-    else:
-        logo_cell = Paragraph("CIRKLA", ParagraphStyle("logo", fontName="Helvetica-Bold", fontSize=16))
-    header_cells = [logo_cell, Paragraph(company_html, company_style), ""]
-    header_table = Table(
-        [header_cells],
-        colWidths=[LOGO_COL_WIDTH, usable_width - 2 * LOGO_COL_WIDTH, LOGO_COL_WIDTH],
-    )
-    header_table.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-    ]))
-
-    # -- Title band -----------------------------------------------------------
-    # 2026-09-28 -- the reference's title band measures ~57pt tall, noticeably
-    # more breathing room than this originally shipped with (9/9 padding).
-    # 2026-09-28 -- reportlab's un-set Paragraph leading defaults to a flat 12pt
-    # regardless of fontSize (it is NOT auto-scaled to ~1.2x), so a 20pt title
-    # left at the default was only ever going to render a 12pt-tall text line
-    # no matter how much TOPPADDING/BOTTOMPADDING got added around it. Measured
-    # against the reference ("Last mile packing list D61.pdf") with pdfplumber,
-    # the title band there is ~57.2pt tall; an explicit leading=24 (the usual
-    # ~1.2x for a 20pt font) plus 16.5/16.5 padding lands at 24+16.5+16.5=57,
-    # matching that target almost exactly.
-    title_style = ParagraphStyle(
-        "title", fontName="Helvetica-Bold", fontSize=20, leading=24, textColor=NAVY, alignment=TA_CENTER
-    )
-    title_table = Table([[Paragraph("PACKING LIST", title_style)]], colWidths=[usable_width])
-    title_table.setStyle(TableStyle([
-        ("TOPPADDING", (0, 0), (-1, -1), 16.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 16.5),
-    ]))
-
-    # -- Shipment Details -------------------------------------------------
-    label_w = usable_width * 0.22
-    value_w = usable_width - label_w
-    ship_date = shipment.po_date.strftime("%-d-%b-%y") if shipment.po_date else "—"
     consignee_address = customer.address if customer else None
     ship_to = shipment.ship_to_address or consignee_address
 
-    label_style = ParagraphStyle("lbl", fontName="Times-Bold", fontSize=10)
-    shipment_rows = [
-        [Paragraph("Consignee", label_style), _addr_paragraph(shipment.customer)],
-        [Paragraph("Address", label_style), _addr_paragraph(consignee_address)],
-        [Paragraph("Ship To", label_style), _addr_paragraph(ship_to)],
-        [Paragraph("PO No.", label_style), _addr_paragraph(shipment.po_number)],
-        [Paragraph("PO Date", label_style), _addr_paragraph(ship_date if shipment.po_date else None)],
-        [Paragraph("Trailer / Truck No.", label_style), _addr_paragraph(shipment.trailer_number)],
-    ]
-    shipment_table = Table(shipment_rows, colWidths=[label_w, value_w])
-    shipment_table.setStyle(_kv_row_style())
-
-    # -- Goods Details ------------------------------------------------------
-    goods_widths = [usable_width * p for p in GOODS_COL_WIDTHS_PCT]
-    hdr_style = ParagraphStyle("gh", fontName="Times-Bold", fontSize=9.5, alignment=TA_CENTER, leading=12)
-    cell_c = ParagraphStyle("gc", fontName="Times-Roman", fontSize=9.5, alignment=TA_CENTER, leading=12)
-    cell_l = ParagraphStyle("gl", fontName="Times-Roman", fontSize=9.5, alignment=TA_LEFT, leading=12)
-    bold_c = ParagraphStyle("gbc", fontName="Times-Bold", fontSize=9.5, alignment=TA_CENTER, leading=12)
-
-    headers = [
-        "SKU No.", "Description Of Goods", "UOM", "Total Combo",
-        "Case Size (mm)", "Trays/ Sleeve", "Sleeves/ Combo", "Trays/ Combo", "Total Quantity (Trays)",
-    ]
-    goods_data = [[Paragraph(h, hdr_style) for h in headers]]
-
-    def fmt(v):
-        if v is None:
-            return "—"
-        v = v.quantize(Decimal(1)) if v == v.to_integral_value() else v
-        return f"{v:,}"
-
-    total_combo_sum = Decimal(0)
-    total_qty_sum = Decimal(0)
+    rows: list[packing_list_pdf.PackingListRow] = []
     for li in sorted(shipment.line_items, key=lambda x: x.sku_code_snapshot or ""):
-        sc = li.sku_code
-        sv = li.sku_version
+        sc, sv = li.sku_code, li.sku_version
         key = _sku_key(sc, li.sku_code_snapshot)
         sku_no = PACKING_LIST_SKU_NO.get(key) or (sc.sku_code if sc and sc.sku_code else None) or li.sku_code_snapshot or "—"
         description = (sc.description if sc else None) or li.sku_code_snapshot or "—"
-        case_size = PACKING_LIST_CASE_SIZE_MM.get(key) or (sv.case_size if sv else None) or "—"
+        case_size = PACKING_LIST_CASE_SIZE_MM.get(key) or (sv.case_size if sv else None)
         trays_per_sleeve = _num(sv.prod_pcs_per_sleeve) if sv else None
         sleeves_per_combo = _num(sv.prod_sleeve_per_case) if sv else None
         trays_per_combo = (
@@ -359,111 +202,34 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
             if trays_per_sleeve is not None and sleeves_per_combo is not None
             else None
         )
-        total_combo = li.total_combo
-        total_qty = total_combo * trays_per_combo if total_combo is not None and trays_per_combo is not None else None
+        parts = []
+        if case_size:
+            parts.append(f"Case size {str(case_size).replace(' x ', ' × ')}")
+        if trays_per_sleeve is not None:
+            parts.append(f"{_fmt_int(trays_per_sleeve)} trays/sleeve")
+        if sleeves_per_combo is not None:
+            parts.append(f"{_fmt_int(sleeves_per_combo)} sleeves/combo")
+        rows.append(packing_list_pdf.PackingListRow(
+            sku_no=sku_no,
+            description=description,
+            detail="  ·  ".join(parts),
+            uom=li.uom,
+            qty=li.total_combo,
+            trays_per_combo=trays_per_combo,
+        ))
 
-        if total_combo is not None:
-            total_combo_sum += total_combo
-        if total_qty is not None:
-            total_qty_sum += total_qty
-
-        goods_data.append([
-            Paragraph(sku_no, cell_c),
-            Paragraph(description, cell_l),
-            Paragraph(li.uom or "—", cell_c),
-            Paragraph(fmt(total_combo), cell_c),
-            Paragraph(case_size, cell_c),
-            Paragraph(fmt(trays_per_sleeve), cell_c),
-            Paragraph(fmt(sleeves_per_combo), cell_c),
-            Paragraph(fmt(trays_per_combo), cell_c),
-            Paragraph(fmt(total_qty), cell_c),
-        ])
-
-    def fmt_total(v):
-        return f"{v:,.0f}" if v else "—"
-
-    goods_data.append([
-        Paragraph("Total", bold_c), "", "",
-        Paragraph(fmt_total(total_combo_sum), bold_c), "", "", "", "",
-        Paragraph(fmt_total(total_qty_sum), bold_c),
-    ])
-    last_row = len(goods_data) - 1
-
-    # 2026-09-28 -- the reference's own goods-table rows measure noticeably
-    # taller than this shipped with (a 2-line data row ~36.65pt vs. this
-    # table's original 31pt at 3.5/3.5 padding) -- bumped to 6/6.
-    goods_table = Table(goods_data, colWidths=goods_widths, repeatRows=1)
-    goods_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), SECTION_BG),
-        ("GRID", (0, 0), (-1, -1), 0.75, BLACK),
-        ("SPAN", (0, last_row), (1, last_row)),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 5),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-    ]))
-
-    # -- Footer: signature line -------------------------------------------
-    # 2026-09-25 -- the corporate seal/signature are deliberately NOT
-    # rendered here: they get filled in by hand on the printed copy, not
-    # replicated onto every auto-generated PDF. Leave "For Cirkla Inc." plus
-    # blank space for that physical stamp/signature instead.
-    footer_style = ParagraphStyle("footer", fontName="Times-Bold", fontSize=11, alignment=TA_RIGHT)
-    footer_inner = [Spacer(1, 10 * mm), Paragraph("For Cirkla Inc.", footer_style), Spacer(1, 20 * mm)]
-    footer_flowables = [KeepTogether(footer_inner)]
-
-    story = [
-        header_table,
-        Table([[""]], colWidths=[usable_width], style=TableStyle([("LINEBELOW", (0, 0), (-1, -1), 1.5, NAVY)])),
-        title_table,
-        _section_bar("SHIPMENT DETAILS", usable_width),
-        shipment_table,
-        _section_bar("GOODS DETAILS", usable_width),
-        # 2026-09-28 -- the reference has a real ~7pt gap here (measured
-        # directly, not just visual guesswork) between the bar and the
-        # table it labels; this was a placeholder 0 before.
-        Spacer(1, 7),
-        goods_table,
-        *footer_flowables,
-    ]
-
-    # -- Page 2: every pallet picked for this shipment (No. / Batch number / Pallet number) --------------------------
-    picked_rows = _picked_pallet_rows(db, shipment)
-    if picked_rows:
-        h_style = ParagraphStyle("pk_h", fontName="Times-Bold", fontSize=10.5, leading=13, alignment=TA_CENTER)
-        c_style = ParagraphStyle("pk_c", fontName="Times-Roman", fontSize=10.5, leading=13, alignment=TA_CENTER)
-        pk_data = [[Paragraph("No.", h_style), Paragraph("Batch Number", h_style), Paragraph("Pallet Number", h_style)]]
-        for n, (batch, pallet_no) in enumerate(picked_rows, start=1):
-            pk_data.append([Paragraph(str(n), c_style), Paragraph(batch, c_style), Paragraph(pallet_no, c_style)])
-        pk_widths = [usable_width * 0.12, usable_width * 0.44, usable_width * 0.44]
-        pk_table = Table(pk_data, colWidths=pk_widths, repeatRows=1)
-        pk_table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), SECTION_BG),
-            ("GRID", (0, 0), (-1, -1), 0.75, BLACK),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ]))
-        count_style = ParagraphStyle("pk_n", fontName="Times-Bold", fontSize=10.5, leading=13, alignment=TA_RIGHT)
-        story += [
-            PageBreak(),
-            _section_bar(f"PICKED PALLETS  -  {shipment.shipment_number}", usable_width),
-            Spacer(1, 7),
-            pk_table,
-            Spacer(1, 6),
-            Paragraph(f"Total pallets: {len(picked_rows)}", count_style),
-        ]
-
-    def _border(canvas, _doc):
-        canvas.saveState()
-        canvas.setStrokeColor(BLACK)
-        canvas.setLineWidth(1.5)
-        canvas.rect(
-            _doc.leftMargin - 2, _doc.bottomMargin - 2,
-            _doc.width + 4, _doc.height + 4,
-        )
-        canvas.restoreState()
-
-    doc.build(story, onFirstPage=_border, onLaterPages=_border)
-    return buf.getvalue()
+    po_date = f"{shipment.po_date.day} {shipment.po_date:%b %Y}" if shipment.po_date else ""
+    data = packing_list_pdf.PackingListData(
+        reference=shipment.shipment_number,
+        consignee=shipment.customer or "",
+        address_lines=_lines(consignee_address),
+        ship_to_lines=_lines(ship_to),
+        po_number=shipment.po_number or "",
+        po_date=po_date,
+        trailer=shipment.trailer_number or "",
+        rows=rows,
+        pallets=_picked_pallet_rows(db, shipment),
+        company_name=COMPANY_NAME,
+        company_address=COMPANY_ADDRESS,
+    )
+    return packing_list_pdf.render_packing_list(data)
