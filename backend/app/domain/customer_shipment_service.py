@@ -517,7 +517,7 @@ def delete_customer_shipment(db: Session, shipment: models.CustomerShipment) -> 
 STATUS_LABELS = {
     "pending": "Pending",
     "pickup_in_process": "Pickup in Process",
-    "pickup_complete": "Pickup complete",
+    "pickup_complete": "Container Loaded",
     "out_for_delivery": "Out for Delivery",
     "delivered": "Delivered",
 }
@@ -529,13 +529,13 @@ class StatusError(Exception):
 
 def set_manual_status(db: Session, shipment: models.CustomerShipment, new_status: str, actor_user_id=None) -> str:
     """The manual part of the Goods Outward status workflow. The first three statuses are kept by the database as pallets are
-    scanned (trigger in migration 0130); this moves a record between Pickup complete, Out for Delivery and Delivered:
+    scanned (trigger in migration 0130); this moves a record between Container Loaded (stored as pickup_complete), Out for Delivery and Delivered:
 
-        Pickup complete -> Out for Delivery -> Delivered      (forward)
-        Delivered -> Out for Delivery -> Pickup complete      (correction)
+        Container Loaded -> Out for Delivery -> Delivered      (forward)
+        Delivered -> Out for Delivery -> Container Loaded      (correction; the screen only offers Delivered -> Out for Delivery)
 
     Delivered marks every pallet picked for the shipment as 'shipped'; stepping back from Delivered puts them back to 'picked'.
-    Stepping back to Pickup complete hands the record back to the automatic rules (recomputed from the scans)."""
+    Stepping back to Container Loaded hands the record back to the automatic rules (recomputed from the scans)."""
     current = shipment.status or "pending"
     forward = {("pickup_complete", "out_for_delivery"), ("out_for_delivery", "delivered")}
     back = {("delivered", "out_for_delivery"), ("out_for_delivery", "pickup_complete")}

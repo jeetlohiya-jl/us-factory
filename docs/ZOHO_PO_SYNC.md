@@ -94,8 +94,8 @@ back to *stored* in the location they were picked from (the pallet history shows
 released"). A record that is already **Delivered** is kept (its pallets have left the building) and the cancel is logged only.
 Zoho only sends this if the workflow rule fires when an order is voided/cancelled -- test it once with a throw-away order.
 
-**Goods Outward status (migration 0130):** Pending -> Pickup in Process -> Pickup complete follow the pallet scans by
-themselves (database trigger); Out for Delivery and Delivered are set from the record (Update status). Delivered marks the
+**Goods Outward status (migration 0130):** Pending -> Pickup in Process -> Container Loaded follow the pallet scans by
+themselves (database trigger); Out for Delivery and Delivered are set from the record (click the status). Container Loaded is the old "Pickup complete" (same stored value). Delivered marks the
 picked pallets as *shipped*.
 
 Setup (once): run migration `0123_fieldale_sales_orders_trailer.sql` (and later `0125`, `0129`, `0130`); `npx supabase functions deploy zoho-so-sync --no-verify-jwt`

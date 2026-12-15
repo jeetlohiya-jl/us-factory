@@ -3365,7 +3365,7 @@ export const api = {
   // just saved -- same blob/anchor-download pattern as
   // exportTraceabilityPdf above, since this is a PDF response, not JSON.
   getPackingListData: (shipmentId: string) => getPackingListDataSb(shipmentId),
-  // Goods Outward status (migration 0130): Pending / Pickup in Process / Pickup complete follow the pallet scans by themselves;
+  // Goods Outward status (migration 0130): Pending / Pickup in Process / Container Loaded follow the pallet scans by themselves;
   // this sets the manual ones (Out for Delivery, Delivered) and steps back from them.
   setGoodsOutwardStatus: async (shipmentId: string, status: "pickup_complete" | "out_for_delivery" | "delivered") => {
     invalidateListCache("goods-outward");
