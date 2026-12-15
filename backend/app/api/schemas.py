@@ -1151,6 +1151,8 @@ USER_MODULES = [
     "inventory",
     # Shift Record (migration 0103).
     "shift_record",
+    # Inventory > Update Stock (migration 0131) -- only "Edit" is used.
+    "inventory_update_stock",
 ]
 
 

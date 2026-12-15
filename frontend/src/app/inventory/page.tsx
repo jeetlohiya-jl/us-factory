@@ -28,6 +28,7 @@ const MODULE = "inventory";
 export default function InventoryPage() {
   const me = useMe();
   const perms = me?.permissions.inventory;
+  const canUpdateStock = !!me?.permissions.inventory_update_stock?.can_edit;
   const isFactory = useProduct() === "factory";
   // FG heading (Factory): finished goods produced from Shift Records
   const [fg, setFg] = useState<FgInventoryRow[] | null>(null);
@@ -90,7 +91,12 @@ export default function InventoryPage() {
           <div className="desc">Raw-material stock on hand, clubbed by SKU across every supplier. Trays are counted in Pcs (number of trays). Grows automatically as Goods Receipt containers are inwarded; use Update Stock to enter the current count, or Add Non-PO Items for stock with no PO.</div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <button className="btn btn-secondary" disabled={!perms?.can_create && !perms?.can_edit} onClick={() => setShowUpdate(true)}>Update Stock</button>
+          <button
+            className="btn btn-secondary"
+            disabled={!canUpdateStock}
+            title={canUpdateStock ? undefined : "Update Stock is limited to admins. Ask an admin to allow it for you in Setup > Users."}
+            onClick={() => setShowUpdate(true)}
+          >Update Stock</button>
           <button className="btn btn-primary" disabled={!perms?.can_create} onClick={() => setShowAdd(true)}>Add Non-PO Items</button>
         </div>
       </div>

@@ -21,6 +21,8 @@ MODULES = [
     "inventory",
     # Shift Record (migration 0103).
     "shift_record",
+    # Inventory > Update Stock (migration 0131).
+    "inventory_update_stock",
 ]
 
 
