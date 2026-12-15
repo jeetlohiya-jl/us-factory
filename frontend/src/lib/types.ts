@@ -617,7 +617,7 @@ export interface FgInventoryRow {
   pallets_in_stock: number;
   trays_in_stock: number;
   loose_trays: number;
-  awaiting_qr_trays: number;
+  hold_trays: number;
   reserved: number;
   available: number;
   last_produced: string | null;
