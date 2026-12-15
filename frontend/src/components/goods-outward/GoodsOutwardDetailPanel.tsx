@@ -4,6 +4,7 @@ import { api, ApiError } from "@/lib/api";
 import type { GoodsOutwardDetail, GoodsOutwardScannedPallet, OviDetail } from "@/lib/types";
 import CameraQrScanner from "@/components/storage/CameraQrScanner";
 import PackingListPanel from "@/components/goods-outward/PackingListPanel";
+import GoodsOutwardStatusBadge, { GO_MANUAL_NEXT, GO_STATUS_LABEL } from "@/components/goods-outward/GoodsOutwardStatusBadge";
 import OviPanel from "@/components/outward-vehicle-inspection/OviPanel";
 import { T } from "@/lib/terms";
 import { useProduct } from "@/lib/productContext";
@@ -86,6 +87,9 @@ export default function GoodsOutwardDetailPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [packingListOpen, setPackingListOpen] = useState(false);
+  // Goods Outward status: Out for Delivery / Delivered are set by hand (the first three follow the scans by themselves).
+  const [statusChoice, setStatusChoice] = useState("");
+  const [statusBusy, setStatusBusy] = useState(false);
   // A scan that resolved to a real, matching FG pallet but hasn't been
   // confirmed yet -- nothing is picked (no api.pickPallet call) until the
   // operator clicks OK on the confirm card below. rawScan is kept alongside
@@ -119,6 +123,23 @@ export default function GoodsOutwardDetailPanel({
       setOviRecord(await api.getOvi(record.outward_inspection.id));
     } catch (e) {
       setOviError(e instanceof Error ? e.message : "Failed to load Outward Vehicle Inspection record");
+    }
+  }
+
+  async function applyStatus() {
+    const to = statusChoice as "pickup_complete" | "out_for_delivery" | "delivered";
+    if (!to) return;
+    setStatusBusy(true);
+    setError(null);
+    try {
+      await api.setGoodsOutwardStatus(record.id, to);
+      setStatusChoice("");
+      await refresh();
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError || e instanceof Error ? e.message : "Failed to update the status");
+    } finally {
+      setStatusBusy(false);
     }
   }
 
@@ -253,7 +274,24 @@ export default function GoodsOutwardDetailPanel({
               {record.sales_order_number && <Kv label="Sales Order" value={<span className="mono">{record.sales_order_number}</span>} />}
               {record.po_trays != null && <Kv label="Trays on PO (reference)" value={record.po_trays.toLocaleString()} />}
               <Kv label="Date" value={new Date(record.created_at).toLocaleDateString()} />
-              <Kv label="Status" value={<StatusBadge status={record.status} />} />
+              <Kv label="Status" value={<GoodsOutwardStatusBadge status={record.shipment_status} />} />
+            </div>
+            {canEdit && (GO_MANUAL_NEXT[record.shipment_status] || []).length > 0 && (
+              <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
+                <select value={statusChoice} disabled={statusBusy} onChange={(e) => setStatusChoice(e.target.value)} aria-label="Update status">
+                  <option value="">Update status…</option>
+                  {(GO_MANUAL_NEXT[record.shipment_status] || []).map((o) => (
+                    <option key={o.to} value={o.to}>{o.label}</option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-secondary" disabled={!statusChoice || statusBusy} onClick={applyStatus}>
+                  {statusBusy ? "Updating…" : "Apply"}
+                </button>
+              </div>
+            )}
+            <div className="hint-text" style={{ marginTop: 8 }}>
+              {GO_STATUS_LABEL.pickup_in_process} and {GO_STATUS_LABEL.pickup_complete} update by themselves as pallets are scanned.
+              {record.shipment_status === "delivered" ? " Delivered marks the picked pallets as shipped." : ""}
             </div>
           </div>
 

@@ -1063,6 +1063,16 @@ class PackingListSaveIn(BaseModel):
     line_items: list[PackingListLineItemIn] = []
 
 
+# 2026-12-15 -- Goods Outward status. Only the manual steps are accepted; Pending / Pickup in Process / Pickup complete follow the scans.
+class CustomerShipmentStatusIn(BaseModel):
+    status: Literal["pickup_complete", "out_for_delivery", "delivered"]
+
+
+class CustomerShipmentStatusOut(BaseModel):
+    id: uuid.UUID
+    status: str
+
+
 class ShipmentPickIn(BaseModel):
     payload: str  # scanned pallet QR payload
 

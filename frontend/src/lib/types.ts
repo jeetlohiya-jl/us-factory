@@ -1665,6 +1665,9 @@ export interface GoodsOutwardLineItem {
   picks: GoodsOutwardPick[];
 }
 
+/** Goods Outward status (migration 0130): the first three follow the pallet scans, the last two are set by hand. */
+export type GoodsOutwardStatus = "pending" | "pickup_in_process" | "pickup_complete" | "out_for_delivery" | "delivered";
+
 export interface GoodsOutwardListItem {
   id: string;
   shipment_number: string;
@@ -1678,6 +1681,7 @@ export interface GoodsOutwardListItem {
   pallets_required_total: number;
   pallets_picked_total: number;
   status: "pending" | "partial" | "complete";
+  shipment_status: GoodsOutwardStatus;
   created_at: string;
 }
 
@@ -1710,6 +1714,7 @@ export interface GoodsOutwardDetail {
   created_at: string;
   line_items: GoodsOutwardLineItem[];
   status: "pending" | "partial" | "complete";
+  shipment_status: GoodsOutwardStatus;
   // 2026-09-28 -- the Outward Vehicle Inspection auto-created for this
   // shipment (always present -- see ovi_service.create_pending_for_shipment)
   // embedded here so GoodsOutwardDetailPanel can open/resume it (and

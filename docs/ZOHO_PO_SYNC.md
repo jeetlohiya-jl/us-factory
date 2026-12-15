@@ -86,10 +86,19 @@ Every Zoho **Sales Order** for **Fieldale** appears in Factory → Goods Outward
 | One line per SKU | item code → SKU Code (else the name's first word → SKU Name); pallets = trays ÷ Trays per Pallet, rounded up |
 | Shipment Number | starts as the SO number -- **edit it to the real shipment number** (e.g. CIPI-261204001) |
 
-Orders for any other customer are ignored. Draft orders wait until confirmed; a void order removes its pending
-record (never one that has picks). A record with picks is never changed, except for its Customer PO / trays reference.
+Orders for any other customer are ignored. Draft orders wait until confirmed. A record with picks is never changed,
+except for its Customer PO / trays reference.
 
-Setup (once): run migration `0123_fieldale_sales_orders_trailer.sql`; `npx supabase functions deploy zoho-so-sync --no-verify-jwt`
+**Cancelled / void orders (migration 0130):** the Goods Outward record is removed. Any pallets already scanned for it go
+back to *stored* in the location they were picked from (the pallet history shows "Zoho sales order cancelled -- pick
+released"). A record that is already **Delivered** is kept (its pallets have left the building) and the cancel is logged only.
+Zoho only sends this if the workflow rule fires when an order is voided/cancelled -- test it once with a throw-away order.
+
+**Goods Outward status (migration 0130):** Pending -> Pickup in Process -> Pickup complete follow the pallet scans by
+themselves (database trigger); Out for Delivery and Delivered are set from the record (Update status). Delivered marks the
+picked pallets as *shipped*.
+
+Setup (once): run migration `0123_fieldale_sales_orders_trailer.sql` (and later `0125`, `0129`, `0130`); `npx supabase functions deploy zoho-so-sync --no-verify-jwt`
 (uses the same `ZOHO_WEBHOOK_SECRET` as the PO sync); in Zoho Books → Settings → Automation → Webhooks → New Webhook: module
 **Sales Order**, POST, URL `https://<project ref>.supabase.co/functions/v1/zoho-so-sync`, header `x-zoho-webhook-secret`,
 Body **Default Payload**; then Workflow Rules → New Rule on **Sales Orders**, "Created or Edited", action = that webhook.
