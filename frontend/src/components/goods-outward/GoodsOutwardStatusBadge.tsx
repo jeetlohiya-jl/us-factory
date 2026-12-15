@@ -4,7 +4,7 @@ import type { GoodsOutwardStatus } from "@/lib/types";
 export const GO_STATUS_LABEL: Record<GoodsOutwardStatus, string> = {
   pending: "Pending",
   pickup_in_process: "Pickup in Process",
-  pickup_complete: "Pickup complete",
+  pickup_complete: "Container Loaded",
   out_for_delivery: "Out for Delivery",
   delivered: "Delivered",
 };
@@ -20,11 +20,9 @@ const CLASS: Record<GoodsOutwardStatus, string> = {
 /** The manual moves allowed from a status (same rules as customer_shipment_service.set_manual_status). */
 export const GO_MANUAL_NEXT: Partial<Record<GoodsOutwardStatus, { to: "pickup_complete" | "out_for_delivery" | "delivered"; label: string }[]>> = {
   pickup_complete: [{ to: "out_for_delivery", label: "Out for Delivery" }],
-  out_for_delivery: [
-    { to: "delivered", label: "Delivered" },
-    { to: "pickup_complete", label: "Back to Pickup complete" },
-  ],
-  delivered: [{ to: "out_for_delivery", label: "Back to Out for Delivery" }],
+  // Once a container is Out for Delivery it does not go back to Container Loaded (the server still accepts that step, the screen does not offer it).
+  out_for_delivery: [{ to: "delivered", label: "Delivered" }],
+  delivered: [{ to: "out_for_delivery", label: "Out for Delivery" }],
 };
 
 export default function GoodsOutwardStatusBadge({ status }: { status: GoodsOutwardStatus | string }) {

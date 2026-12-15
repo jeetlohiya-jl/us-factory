@@ -186,7 +186,7 @@ def set_status(
     current_user: AuthenticatedUser = Depends(get_current_user),
     _perm=Depends(require("edit")),
 ):
-    """2026-12-15 -- Goods Outward status. Pending / Pickup in Process / Pickup complete are automatic (they follow the pallet
+    """2026-12-15 -- Goods Outward status. Pending / Pickup in Process / Container Loaded are automatic (they follow the pallet
     scans); this sets the manual ones: Out for Delivery and Delivered, and steps back from them. Delivered marks the shipment's
     pallets as shipped."""
     shipment = db.query(models.CustomerShipment).filter(models.CustomerShipment.id == shipment_id).first()
