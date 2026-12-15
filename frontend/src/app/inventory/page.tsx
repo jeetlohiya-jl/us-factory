@@ -117,19 +117,19 @@ export default function InventoryPage() {
         <div className="card card-flush" style={{ marginBottom: 16 }}>
           <h3 style={{ margin: "14px 16px 4px" }}>FG — Finished Goods</h3>
           <div className="hint-text" style={{ margin: "0 16px 8px" }}>
-            Produced from Shift Records. In stock = FG pallets in storage plus loose trays; Available = pallets in stock less what open Goods Outward requests still need. Trays awaiting QRs are finished trays on Shift Records whose FG QRs are not generated yet.
+            Produced from Shift Records. Trays in Stock = FG pallets in storage plus Loose Trays (the leftover that did not fill a whole pallet, carried into the next Shift Record). Hold Trays are trays held back for quality and not yet released; they are not in stock. Available = pallets in stock less what open Goods Outward requests still need.
           </div>
           {fgError && <div className="error-banner" style={{ margin: "0 16px 8px" }}>{fgError}</div>}
           <table className="data">
-            <thead><tr><th>SKU</th><th>SKU Code</th><th>Pallets in Stock</th><th>Trays in Stock</th><th>Loose Trays</th><th>Reserved</th><th>Available</th><th>Trays Awaiting QRs</th><th>Last Produced</th></tr></thead>
+            <thead><tr><th>SKU</th><th>SKU Code</th><th>Pallets in Stock</th><th>Trays in Stock</th><th>Loose Trays</th><th>Hold Trays</th><th>Reserved</th><th>Available</th><th>Last Produced</th></tr></thead>
             <tbody>
               {!fg || fg.length === 0 ? (
                 <tr className="empty-row"><td colSpan={9}>{fg ? "No finished goods yet." : "Loading…"}</td></tr>
               ) : fg.map((r) => (
                 <tr key={r.sku_code_id}>
                   <td>{r.sku}</td><td className="mono">{r.sku_code}</td>
-                  <td>{r.pallets_in_stock.toLocaleString()}</td><td>{r.trays_in_stock.toLocaleString()}</td><td>{r.loose_trays.toLocaleString()}</td>
-                  <td>{r.reserved.toLocaleString()}</td><td>{r.available.toLocaleString()}</td><td>{r.awaiting_qr_trays.toLocaleString()}</td>
+                  <td>{r.pallets_in_stock.toLocaleString()}</td><td>{r.trays_in_stock.toLocaleString()}</td><td>{r.loose_trays.toLocaleString()}</td><td>{(r.hold_trays ?? 0).toLocaleString()}</td>
+                  <td>{r.reserved.toLocaleString()}</td><td>{r.available.toLocaleString()}</td>
                   <td>{r.last_produced ? new Date(r.last_produced + "T00:00:00").toLocaleDateString() : "—"}</td>
                 </tr>
               ))}
