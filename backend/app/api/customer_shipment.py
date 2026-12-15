@@ -178,6 +178,29 @@ def update(
     )
 
 
+@router.put("/{shipment_id}/status", response_model=schemas.CustomerShipmentStatusOut)
+def set_status(
+    shipment_id: uuid.UUID,
+    body: schemas.CustomerShipmentStatusIn,
+    db: Session = Depends(get_db),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    _perm=Depends(require("edit")),
+):
+    """2026-12-15 -- Goods Outward status. Pending / Pickup in Process / Pickup complete are automatic (they follow the pallet
+    scans); this sets the manual ones: Out for Delivery and Delivered, and steps back from them. Delivered marks the shipment's
+    pallets as shipped."""
+    shipment = db.query(models.CustomerShipment).filter(models.CustomerShipment.id == shipment_id).first()
+    if not shipment:
+        raise HTTPException(status_code=404, detail="Customer Shipment not found")
+    try:
+        customer_shipment_service.set_manual_status(db, shipment, body.status, actor_user_id=current_user.user_id)
+    except customer_shipment_service.StatusError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    db.commit()
+    return schemas.CustomerShipmentStatusOut(id=shipment.id, status=shipment.status)
+
+
 @router.put("/{shipment_id}/packing-list", status_code=204)
 def save_packing_list(
     shipment_id: uuid.UUID,

@@ -39,12 +39,13 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.db import models
 from app.domain.id_counters import next_seq
 from app.domain import ovi_service
+from app.domain.pallet_service import record_lifecycle_event
 
 # Exact prototype wording (spec point 21) -- must match verbatim.
 BLOCKED_DELETE_MESSAGE = (
@@ -508,3 +509,66 @@ def delete_customer_shipment(db: Session, shipment: models.CustomerShipment) -> 
     db.query(models.CustomerShipmentLineItem).filter(models.CustomerShipmentLineItem.customer_shipment_id == shipment.id).delete(synchronize_session=False)
     db.flush()
     db.delete(shipment)
+
+
+# ---------------------------------------------------------------------------
+# 2026-12-15 -- Goods Outward status (migration 0130)
+# ---------------------------------------------------------------------------
+STATUS_LABELS = {
+    "pending": "Pending",
+    "pickup_in_process": "Pickup in Process",
+    "pickup_complete": "Pickup complete",
+    "out_for_delivery": "Out for Delivery",
+    "delivered": "Delivered",
+}
+
+
+class StatusError(Exception):
+    """A manual status change that is not allowed from the record's current status."""
+
+
+def set_manual_status(db: Session, shipment: models.CustomerShipment, new_status: str, actor_user_id=None) -> str:
+    """The manual part of the Goods Outward status workflow. The first three statuses are kept by the database as pallets are
+    scanned (trigger in migration 0130); this moves a record between Pickup complete, Out for Delivery and Delivered:
+
+        Pickup complete -> Out for Delivery -> Delivered      (forward)
+        Delivered -> Out for Delivery -> Pickup complete      (correction)
+
+    Delivered marks every pallet picked for the shipment as 'shipped'; stepping back from Delivered puts them back to 'picked'.
+    Stepping back to Pickup complete hands the record back to the automatic rules (recomputed from the scans)."""
+    current = shipment.status or "pending"
+    forward = {("pickup_complete", "out_for_delivery"), ("out_for_delivery", "delivered")}
+    back = {("delivered", "out_for_delivery"), ("out_for_delivery", "pickup_complete")}
+    if (current, new_status) not in forward | back:
+        raise StatusError(
+            f"A record that is {STATUS_LABELS.get(current, current)} cannot be changed to {STATUS_LABELS.get(new_status, new_status)}."
+            + (" Finish picking every pallet first." if new_status == "out_for_delivery" and current != "out_for_delivery" else "")
+        )
+
+    picked = (
+        db.query(models.Pallet)
+        .join(models.ShipmentPickingPick, models.ShipmentPickingPick.pallet_id == models.Pallet.id)
+        .join(models.ShipmentPickingRequest, models.ShipmentPickingRequest.id == models.ShipmentPickingPick.shipment_picking_request_id)
+        .filter(models.ShipmentPickingRequest.customer_shipment_id == shipment.id)
+        .all()
+    )
+    if new_status == "delivered":
+        for pallet in picked:
+            if pallet.lifecycle_status == "picked":
+                record_lifecycle_event(db, pallet, "shipped", actor_user_id=actor_user_id, shipment_number=shipment.shipment_number)
+    elif current == "delivered":
+        for pallet in picked:
+            if pallet.lifecycle_status == "shipped":
+                record_lifecycle_event(db, pallet, "picked", actor_user_id=actor_user_id, shipment_number=shipment.shipment_number,
+                                       note="Delivered status reverted")
+
+    if new_status == "pickup_complete":
+        # back to the automatic statuses: park on 'pending' and let the database recompute it from the scans
+        shipment.status = "pending"
+        db.flush()
+        db.execute(text("select goods_outward_recompute_status(:id)"), {"id": shipment.id})
+        db.refresh(shipment)
+    else:
+        shipment.status = new_status
+        db.flush()
+    return shipment.status

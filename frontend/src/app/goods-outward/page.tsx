@@ -9,17 +9,12 @@ import MoreMenu from "@/components/inward-vehicle-inspection/MoreMenu";
 import ConfirmDialog from "@/components/inward-vehicle-inspection/ConfirmDialog";
 import NewCustomerShipmentPanel from "@/components/customer-shipment/NewCustomerShipmentPanel";
 import GoodsOutwardDetailPanel from "@/components/goods-outward/GoodsOutwardDetailPanel";
+import GoodsOutwardStatusBadge from "@/components/goods-outward/GoodsOutwardStatusBadge";
 import Pagination from "@/components/Pagination";
 import { MODULE_NAMES, T } from "@/lib/terms";
 
 const MODULE = "goods-outward";
 const REFERENCE_STALE_MS = 5 * 60_000;
-
-function StatusBadge({ status }: { status: string }) {
-  const cls = status === "complete" ? "approved" : status === "partial" ? "partial" : "pending";
-  const label = status === "complete" ? "Complete" : status === "partial" ? "Partial" : "Pending";
-  return <span className={`badge ${cls}`}>{label}</span>;
-}
 
 /**
  * Factory OS Module 6 -- Goods Outward: Customer Shipment + Shipment
@@ -202,7 +197,7 @@ export default function GoodsOutwardPage() {
                   <td className="mono">{r.sku_summary || "—"}</td>
                   <td>{r.pallets_required_total}</td>
                   <td>{r.pallets_picked_total}</td>
-                  <td><StatusBadge status={r.status} /></td>
+                  <td><GoodsOutwardStatusBadge status={r.shipment_status} /></td>
                   <td>{new Date(r.created_at).toLocaleDateString()}</td>
                   <td onClick={(e) => e.stopPropagation()}>
                     <MoreMenu

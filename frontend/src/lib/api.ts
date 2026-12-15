@@ -13,7 +13,7 @@ import type {
   RqcListItem, RqcDetail, RqcSavePayload, RqcApprovalEntryPayload, RqcCoaEntry, RqcCoaObservation,
   CustomerShipmentListItem, CustomerShipmentDetail, CustomerShipmentCreatePayload, CustomerShipmentCreateResult, CustomerShipmentUpdatePayload, LinkedProductionRun,
   ShipmentPickingListItem, ShipmentPickingDetail, PalletLifecycleStatus,
-  GoodsOutwardListItem, GoodsOutwardDetail, GoodsOutwardLineItem, GoodsOutwardScannedPallet,
+  GoodsOutwardListItem, GoodsOutwardDetail, GoodsOutwardLineItem, GoodsOutwardStatus, GoodsOutwardScannedPallet,
   PackingListData, PackingListLineItem, PackingListSavePayload, FgInventoryRow,
   OviListItem, OviDetail, OviSavePayload, OviImageType, OviImage,
   MachineDowntimeRecord, MachineDowntimeSavePayload,
@@ -1759,7 +1759,7 @@ type RawGoLineItem = {
 };
 type RawGoShipment = {
   id: string; shipment_number: string; container_number: string; customer: string; created_at: string;
-  customer_po: string | null; sales_order_number: string | null; po_trays: number | null;
+  customer_po: string | null; sales_order_number: string | null; po_trays: number | null; status: string | null;
   line_items: RawGoLineItem[];
   outward_inspection?: { id: string; status: string } | { id: string; status: string }[] | null;
 };
@@ -1786,6 +1786,11 @@ function aggregateGoStatus(lineItems: { status: string }[]): "pending" | "partia
   return "partial";
 }
 
+/** The stored Goods Outward status (migration 0130); anything unexpected reads as Pending. */
+function asGoodsOutwardStatus(v: string | null | undefined): GoodsOutwardStatus {
+  return v === "pickup_in_process" || v === "pickup_complete" || v === "out_for_delivery" || v === "delivered" ? v : "pending";
+}
+
 function flattenGoLineItem(raw: RawGoLineItem): GoodsOutwardLineItem {
   const req = Array.isArray(raw.picking_request) ? raw.picking_request[0] ?? null : raw.picking_request;
   const picks = (req?.picks || []).map((p) => {
@@ -1808,7 +1813,7 @@ function flattenGoLineItem(raw: RawGoLineItem): GoodsOutwardLineItem {
 }
 
 const GO_LIST_SELECT =
-  `id,shipment_number,container_number,customer,customer_po,sales_order_number,po_trays,created_at,line_items:customer_shipment_line_items(${GO_LINE_ITEM_SELECT})`;
+  `id,shipment_number,container_number,customer,customer_po,sales_order_number,po_trays,status,created_at,line_items:customer_shipment_line_items(${GO_LINE_ITEM_SELECT})`;
 
 function flattenGoListItem(raw: RawGoShipment): GoodsOutwardListItem {
   const lineItems = (raw.line_items || []).map(flattenGoLineItem);
@@ -1822,6 +1827,7 @@ function flattenGoListItem(raw: RawGoShipment): GoodsOutwardListItem {
     pallets_required_total: lineItems.reduce((sum, li) => sum + (li.pallets_required || 0), 0),
     pallets_picked_total: lineItems.reduce((sum, li) => sum + li.picks.length, 0),
     status: aggregateGoStatus(lineItems),
+    shipment_status: asGoodsOutwardStatus(raw.status),
     created_at: raw.created_at,
   };
 }
@@ -1848,7 +1854,7 @@ async function getGoodsOutwardSb(id: string): Promise<GoodsOutwardDetail> {
   const { data, error } = await supabase
     .from("customer_shipments")
     .select(
-      `id,shipment_number,container_number,customer,customer_po,sales_order_number,po_trays,created_at,line_items:customer_shipment_line_items(${GO_LINE_ITEM_SELECT}),` +
+      `id,shipment_number,container_number,customer,customer_po,sales_order_number,po_trays,status,created_at,line_items:customer_shipment_line_items(${GO_LINE_ITEM_SELECT}),` +
       // Only the detail read embeds this (not GO_LIST_SELECT) -- the list
       // rows don't need per-shipment inspection status, only this panel
       // does, same minimal-footprint choice Goods Receipt's own
@@ -1864,6 +1870,7 @@ async function getGoodsOutwardSb(id: string): Promise<GoodsOutwardDetail> {
     id: raw.id, shipment_number: raw.shipment_number, container_number: raw.container_number, customer: raw.customer,
     customer_po: raw.customer_po, sales_order_number: raw.sales_order_number, po_trays: raw.po_trays,
     created_at: raw.created_at, line_items: lineItems, status: aggregateGoStatus(lineItems),
+    shipment_status: asGoodsOutwardStatus(raw.status),
     outward_inspection: flattenOutwardInspection(raw.outward_inspection),
   };
 }
@@ -3358,6 +3365,15 @@ export const api = {
   // just saved -- same blob/anchor-download pattern as
   // exportTraceabilityPdf above, since this is a PDF response, not JSON.
   getPackingListData: (shipmentId: string) => getPackingListDataSb(shipmentId),
+  // Goods Outward status (migration 0130): Pending / Pickup in Process / Pickup complete follow the pallet scans by themselves;
+  // this sets the manual ones (Out for Delivery, Delivered) and steps back from them.
+  setGoodsOutwardStatus: async (shipmentId: string, status: "pickup_complete" | "out_for_delivery" | "delivered") => {
+    invalidateListCache("goods-outward");
+    return request<{ id: string; status: string }>(`/api/v1/customer-shipments/${shipmentId}/status`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    });
+  },
   savePackingList: async (shipmentId: string, payload: PackingListSavePayload) => {
     await request<void>(`/api/v1/customer-shipments/${shipmentId}/packing-list`, {
       method: "PUT",

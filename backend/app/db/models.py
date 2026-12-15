@@ -1354,6 +1354,9 @@ class CustomerShipment(ProductScoped, Base):
     sales_order_number = Column(Text, nullable=True)
     zoho_salesorder_id = Column(Text, nullable=True)
     po_trays = Column(Integer, nullable=True)
+    # 2026-12-15 (migration 0130) -- Goods Outward status. 'pending' / 'pickup_in_process' / 'pickup_complete' follow the pallet scans
+    # automatically (a database trigger); 'out_for_delivery' / 'delivered' are set by hand (customer_shipment_service.set_manual_status).
+    status = Column(Text, nullable=False, default="pending", server_default="pending")
 
     line_items = relationship(
         "CustomerShipmentLineItem", back_populates="customer_shipment",
