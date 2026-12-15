@@ -117,6 +117,11 @@ table.data.compact thead th, table.data.compact tbody td{padding:11px 12px;}
 .badge.partial{background:var(--amber-bg);color:var(--amber);}
 .badge.transit{background:#e1ecf5;color:#1f4e79;}
 .badge.delivered{background:var(--green-deep);color:#fff;}
+.badge-select{position:relative;padding:0;}
+.badge-select select{appearance:none;-webkit-appearance:none;background:transparent;border:0;color:inherit;font:inherit;letter-spacing:inherit;padding:4px 24px 4px 10px;border-radius:20px;cursor:pointer;}
+.badge-select select:disabled{cursor:default;opacity:.65;}
+.badge-select option{color:var(--ink);background:#fff;font-weight:500;}
+.badge-select::after{content:"▾";position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:10px;pointer-events:none;}
 .row-pending td{background:var(--amber-bg);}
 .tab-bar{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:20px;}
 .tab-btn{background:none;border:none;padding:10px 16px;font-size:13.5px;font-weight:600;color:var(--ink-50);border-bottom:2px solid transparent;margin-bottom:-1px;}

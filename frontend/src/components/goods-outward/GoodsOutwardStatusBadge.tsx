@@ -31,3 +31,38 @@ export default function GoodsOutwardStatusBadge({ status }: { status: GoodsOutwa
   const s = (status in GO_STATUS_LABEL ? status : "pending") as GoodsOutwardStatus;
   return <span className={`badge ${CLASS[s]}`}>{GO_STATUS_LABEL[s]}</span>;
 }
+
+/**
+ * The status shown as a badge that is itself the control: it opens a short list (the current status plus the moves allowed from it)
+ * and applies the choice straight away. With no moves allowed, or for a user without edit rights, use GoodsOutwardStatusBadge.
+ */
+export function GoodsOutwardStatusSelect({
+  status,
+  busy,
+  onChange,
+}: {
+  status: GoodsOutwardStatus | string;
+  busy?: boolean;
+  onChange: (to: "pickup_complete" | "out_for_delivery" | "delivered") => void;
+}) {
+  const s = (status in GO_STATUS_LABEL ? status : "pending") as GoodsOutwardStatus;
+  const next = GO_MANUAL_NEXT[s] || [];
+  return (
+    <span className={`badge ${CLASS[s]} badge-select`}>
+      <select
+        value={s}
+        disabled={busy}
+        aria-label="Status"
+        onChange={(e) => {
+          const to = e.target.value as GoodsOutwardStatus;
+          if (to !== s) onChange(to as "pickup_complete" | "out_for_delivery" | "delivered");
+        }}
+      >
+        <option value={s}>{busy ? "Updating…" : GO_STATUS_LABEL[s]}</option>
+        {next.map((o) => (
+          <option key={o.to} value={o.to}>{GO_STATUS_LABEL[o.to]}</option>
+        ))}
+      </select>
+    </span>
+  );
+}
