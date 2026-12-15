@@ -258,6 +258,7 @@ export interface ModulePermissionsMap {
   factory_goods_outward: Permissions;
   inventory: Permissions;
   shift_record: Permissions;
+  inventory_update_stock: Permissions;
 }
 
 export interface MeResponse {
@@ -281,7 +282,7 @@ export const USER_MODULES: ModuleKey[] = [
   "goods_receipt",
   "factory_rm_storage", "factory_material_consumption", "factory_production",
   "factory_rqc_fg_qr", "factory_fg_storage", "factory_goods_outward",
-  "inventory", "shift_record",
+  "inventory", "shift_record", "inventory_update_stock",
 ];
 
 // Setup -> Users groups the permission matrix by product.
@@ -295,7 +296,7 @@ export const FALCON_MODULES: ModuleKey[] = [
 // FACTORY_PERMISSION_MAP, which only remaps modules shared with Falcon).
 export const FACTORY_MODULES: ModuleKey[] = [
   "goods_receipt", "factory_rm_storage", "factory_material_consumption", "factory_production",
-  "factory_rqc_fg_qr", "factory_fg_storage", "factory_goods_outward", "inventory", "shift_record",
+  "factory_rqc_fg_qr", "factory_fg_storage", "factory_goods_outward", "inventory", "inventory_update_stock", "shift_record",
 ];
 
 export interface AppUser {

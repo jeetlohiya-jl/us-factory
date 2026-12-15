@@ -31,6 +31,7 @@ const MODULE_LABELS: Record<ModuleKey, string> = {
   factory_goods_outward: MODULE_NAMES.goods_outward,
   inventory: MODULE_NAMES.inventory,
   shift_record: MODULE_NAMES.shift_record,
+  inventory_update_stock: MODULE_NAMES.inventory_update_stock,
 };
 
 const PRODUCT_GROUPS: { title: string; modules: ModuleKey[] }[] = [
@@ -66,6 +67,13 @@ function blankPermissionMap(): Record<ModuleKey, Permissions> {
  * individual checkbox still works on its own afterwards -- tick Full
  * access, then untick whatever this person shouldn't have.
  */
+/** Modules that are a single on/off switch, not a full View/Create/Edit/... set: only the one listed action means anything. */
+const SINGLE_ACTION: Partial<Record<ModuleKey, keyof Permissions>> = { inventory_update_stock: "can_edit" };
+function actionsFor(module: ModuleKey) {
+  const only = SINGLE_ACTION[module];
+  return only ? ACTIONS.filter((a) => a.key === only) : ACTIONS;
+}
+
 function PermissionMatrix({
   value, onChange, disabled,
 }: {
@@ -74,7 +82,7 @@ function PermissionMatrix({
   disabled?: boolean;
 }) {
   function toggleModule(module: ModuleKey, checked: boolean) {
-    for (const a of ACTIONS) onChange(module, a.key, checked);
+    for (const a of actionsFor(module)) onChange(module, a.key, checked);
   }
   function toggleProduct(modules: ModuleKey[], checked: boolean) {
     for (const m of modules) toggleModule(m, checked);
@@ -83,7 +91,7 @@ function PermissionMatrix({
   return (
     <div style={{ display: "grid", gap: 16 }}>
       {PRODUCT_GROUPS.map((group) => {
-        const cells = group.modules.flatMap((m) => ACTIONS.map((a) => value[m]?.[a.key] ?? false));
+        const cells = group.modules.flatMap((m) => actionsFor(m).map((a) => value[m]?.[a.key] ?? false));
         const allOn = cells.every(Boolean);
         const someOn = cells.some(Boolean);
         return (
@@ -114,8 +122,9 @@ function PermissionMatrix({
               <tbody>
                 {group.modules.map((module) => {
                   const perms = value[module] || BLANK_PERMS;
-                  const modAll = ACTIONS.every((a) => perms[a.key]);
-                  const modSome = ACTIONS.some((a) => perms[a.key]);
+                  const modAll = actionsFor(module).every((a) => perms[a.key]);
+                  const modSome = actionsFor(module).some((a) => perms[a.key]);
+                  const single = SINGLE_ACTION[module];
                   return (
                     <tr key={module}>
                       <td>
@@ -129,16 +138,17 @@ function PermissionMatrix({
                             title="Select/clear all permissions for this module"
                           />
                           {MODULE_LABELS[module]}
+                          {single && <span style={{ fontWeight: 500, color: "var(--ink-50)" }}>(tick Edit to allow)</span>}
                         </label>
                       </td>
                       {ACTIONS.map((a) => (
                         <td key={a.key} style={{ textAlign: "center" }}>
-                          <input
+                          {single && a.key !== single ? <span style={{ color: "var(--ink-30, #bbb)" }}>—</span> : <input
                             type="checkbox"
                             disabled={disabled}
                             checked={perms[a.key]}
                             onChange={(e) => onChange(module, a.key, e.target.checked)}
-                          />
+                          />}
                         </td>
                       ))}
                     </tr>

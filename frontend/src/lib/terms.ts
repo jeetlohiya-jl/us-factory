@@ -76,6 +76,7 @@ export const MODULE_NAMES = {
   goods_outward: "Goods Outward",
   outward_vehicle_inspection: "Outward Vehicle Inspection",
   inventory: "Inventory",
+  inventory_update_stock: "Inventory — Update Stock",
   shift_record: "Shift Record",
   machine_downtime: "Machine Downtime",
   traceability: "Traceability",

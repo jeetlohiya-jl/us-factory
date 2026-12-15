@@ -82,9 +82,21 @@ def update_inventory(
     return inventory_service.get_inventory_detail(db, item.id)
 
 
+def require_update_stock(current_user: AuthenticatedUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Update Stock is its own permission (migration 0131): admins have it, anyone else only if an admin ticked
+    Edit on "Inventory -- Update Stock" for them in Setup -> Users."""
+    perm = deps.effective_permission(db, current_user.user_id, "inventory_update_stock")
+    if not perm.can_edit:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Update Stock is limited to admins. Ask an admin to allow it for you in Setup > Users.",
+        )
+    return perm
+
+
 @router.post("/update-stock")
 def update_stock(
-    payload: schemas.InventoryStockUpdateIn, db: Session = Depends(get_db), _perm=Depends(require_any("create", "edit")),
+    payload: schemas.InventoryStockUpdateIn, db: Session = Depends(get_db), _perm=Depends(require_update_stock),
 ):
     """Update Stock: set several SKUs' stock to the counts entered (a stock count). Adds or lowers to match."""
     try:
