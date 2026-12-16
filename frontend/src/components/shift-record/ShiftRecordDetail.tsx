@@ -91,6 +91,9 @@ export default function ShiftRecordDetailPanel({ record, canDelete, canEdit, can
                 {per > 0 ? `${willMake} full pallet${willMake === 1 ? "" : "s"} of ${per} trays, ${fmt(pool - willMake * per)} loose trays left over for the next shift.` : "Trays per Pallet is not set."}
               </div>
             )}
+            {generated && record.fg_pallets > 0 && record.pallets.length === 0 && (
+              <div className="error-banner" style={{ marginTop: 8 }}>The pallets for this record could not be loaded, so the print buttons are hidden. Reload the page; if it persists, ask an admin to check that migration 0138 has been run.</div>
+            )}
             {generateError && <div className="error-banner" style={{ marginTop: 8 }}>{generateError}</div>}
             {record.qr_batch && <div className="hint-text" style={{ marginTop: 6 }}>QR batch {record.qr_batch} — print the labels. The pallets are stored automatically on the floor.</div>}
           </div>
