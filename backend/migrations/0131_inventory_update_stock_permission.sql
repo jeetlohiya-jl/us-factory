@@ -12,6 +12,8 @@ select u.id, 'inventory_update_stock', true, true, true, true, true, true from a
 on conflict (user_id, module) do nothing;
 
 -- 2. the bootstrap the frontend reads at sign-in now includes the new module ---------------------------------------------
+-- NOTE: migration 0088 renamed portfolio_access.access_us_factory -> access_falcon, so this must read/return access_falcon.
+-- (A copy of this function that still said access_us_factory made sign-in fail with: record "_pa" has no field "access_us_factory".)
 create or replace function app_bootstrap() returns jsonb
   language plpgsql security definer set search_path = public
 as $$
@@ -50,7 +52,7 @@ begin
     end loop;
   end if;
   return jsonb_build_object(
-    'portfolio', jsonb_build_object('access_factory', coalesce(_pa.access_factory, false), 'access_us_factory', coalesce(_pa.access_us_factory, false)),
+    'portfolio', jsonb_build_object('access_factory', coalesce(_pa.access_factory, false), 'access_falcon', coalesce(_pa.access_falcon, false)),
     'me', case when _u.id is null then null else jsonb_build_object(
       'user_id', _u.id, 'email', _u.email, 'full_name', _u.full_name, 'is_admin', coalesce(_u.is_admin, false), 'permissions', _perms) end
   );
