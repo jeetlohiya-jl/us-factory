@@ -57,10 +57,19 @@ const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000
  * worked out as Production does) and the scrap. Saving takes the materials off
  * Inventory, marks the pallets used and creates the FG pallets (migration 0103).
  */
-export default function ShiftRecordForm({ onClose, onSaved, editing }: { onClose: () => void; onSaved: (id: string) => void; editing?: ShiftRecordDetail | null }) {
+const newRequestId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+export default function ShiftRecordForm({ onClose, onSaved, editing, initialDate, initialShift, notice, onSavedAndNew }: {
+  onClose: () => void; onSaved: (id: string) => void; editing?: ShiftRecordDetail | null;
+  /** "Save & Create New" starts the next form on the same date and shift. */
+  initialDate?: string; initialShift?: string; notice?: string | null;
+  onSavedAndNew?: (saved: { id: string; display_id: string; date: string; shift: string }) => void;
+}) {
+  // One id per form: a double click or a retry of the same save returns the record already saved instead of making a second one.
+  const requestId = useRef(newRequestId());
   const [machines, setMachines] = useState<Machine[]>([]);
-  const [date, setDate] = useState(editing?.record_date || today());
-  const [shift, setShift] = useState(editing?.shift || "");
+  const [date, setDate] = useState(editing?.record_date || initialDate || today());
+  const [shift, setShift] = useState(editing?.shift || initialShift || "");
   const [machineId, setMachineId] = useState(editing?.machine_id || "");
   const [supervisor, setSupervisor] = useState(editing?.shift_supervisor || "");
   const [skus, setSkus] = useState<SkuCode[]>([]);
@@ -181,7 +190,7 @@ export default function ShiftRecordForm({ onClose, onSaved, editing }: { onClose
     }
   }
 
-  async function handleSave() {
+  async function handleSave(andNew = false) {
     setError(null);
     if (!date) return setError("Select the Date.");
     if (!shift) return setError("Select a Shift.");
@@ -202,6 +211,7 @@ export default function ShiftRecordForm({ onClose, onSaved, editing }: { onClose
     setSaving(true);
     try {
       const payload = {
+        request_id: editing ? undefined : requestId.current,
         record_date: date, shift, machine_id: machineId || null, shift_supervisor: supervisor || null, client_time: new Date().toLocaleString(), notes: notes.trim() || undefined,
         trays_produced: traysN, scrap_trays: Number(scrap) || 0, hold_trays: holdN, cum_hold_yes: cumYes === "" ? null : cumYes === "yes", cum_hold_fg_trays: cumFgN, cum_hold_scrap_trays: cumScrapN, scrap_reason: scrapReason.trim() || undefined, total_pcs_per_pallet: Number(perOverride) > 0 ? Math.trunc(Number(perOverride)) : null,
         materials: used.map((l) => ({
@@ -209,7 +219,8 @@ export default function ShiftRecordForm({ onClose, onSaved, editing }: { onClose
         })),
       };
       const res = editing ? await api.updateShiftRecord(editing.id, payload) : await api.saveShiftRecord(payload);
-      onSaved(res.id);
+      if (andNew && !editing && onSavedAndNew) onSavedAndNew({ id: res.id, display_id: res.display_id, date, shift });
+      else onSaved(res.id);
     } catch (e) {
       setError(e instanceof ApiError || e instanceof Error ? e.message : "Failed to save the Shift Record");
     } finally {
@@ -325,6 +336,7 @@ export default function ShiftRecordForm({ onClose, onSaved, editing }: { onClose
           <button className="sp-close" onClick={onClose}>×</button>
         </div>
         <div className="sp-body">
+          {notice && <div className="success-banner" style={{ marginBottom: 12 }}>{notice}</div>}
           <div className="detail-card">
             <h3>Shift</h3>
             <div className="form-grid">
@@ -480,7 +492,10 @@ export default function ShiftRecordForm({ onClose, onSaved, editing }: { onClose
         </div>
         <div className="sp-foot">
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={saving} onClick={handleSave}>{saving ? "Saving…" : editing ? "Save Changes" : "Save Shift Record"}</button>
+          {!editing && onSavedAndNew && (
+            <button className="btn btn-ghost" disabled={saving} onClick={() => handleSave(true)} title="Saves this record, then opens a blank one for the same date and shift">{saving ? "Saving…" : "Save & Create New"}</button>
+          )}
+          <button className="btn btn-primary" disabled={saving} onClick={() => handleSave(false)}>{saving ? "Saving…" : editing ? "Save Changes" : "Save Shift Record"}</button>
         </div>
       </div>
     </>

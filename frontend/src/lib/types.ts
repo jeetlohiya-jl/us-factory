@@ -2244,6 +2244,8 @@ export interface ShiftRecordFgPallet {
 export interface ShiftRecordListItem {
   id: string;
   display_id: string;
+  /** 1, 2, 3 ... within the same production date and shift (migration 0136). */
+  record_no: number | null;
   record_date: string;
   shift: string;
   machine: string | null;
@@ -2262,6 +2264,43 @@ export interface ShiftRecordListItem {
   materials: string;
   recorded_by: string | null;
   recorded_at: string;
+}
+
+/** One production date + shift (migration 0136 view shift_record_groups). `consolidated` flips by itself, in factory local time,
+ *  from the start of the 2nd day after the production date. Everything here is computed from the individual records. */
+export interface ShiftRecordGroup {
+  record_date: string;
+  shift: string;
+  record_count: number;
+  consolidated: boolean;
+  trays_produced: number;
+  scrap_trays: number;
+  hold_trays: number;
+  cum_hold_fg_trays: number;
+  cum_hold_scrap_trays: number;
+  fg_pallets: number;
+  loose_trays: number;
+  records_generated: number;
+  records_qr_pending: number;
+  first_recorded_at: string;
+  last_recorded_at: string;
+  last_edited_at: string | null;
+  machines: string | null;
+  supervisors: string | null;
+  recorded_by_names: string | null;
+  fg_sku_codes: string | null;
+}
+export interface ShiftRecordGroupSku {
+  fg_sku_code: string; record_count: number; trays_produced: number; scrap_trays: number; hold_trays: number;
+  cum_hold_fg_trays: number; fg_pallets: number; loose_trays: number;
+}
+export interface ShiftRecordGroupMaterial { sku_code: string; unit: string; quantity: number; lines: number }
+/** A list row: a consolidated group (one row, expandable) or the individual records of a not-yet-consolidated group. */
+export interface ShiftRecordListRow {
+  key: string;
+  group: ShiftRecordGroup;
+  materials: ShiftRecordGroupMaterial[];
+  records: ShiftRecordListItem[] | null;   // null for a consolidated group until it is expanded
 }
 
 export interface ShiftRecordDetail extends ShiftRecordListItem {
@@ -2295,6 +2334,8 @@ export interface ShiftRecordScanPreview {
 }
 
 export interface ShiftRecordSavePayload {
+  /** Client-made id for this save; a repeated submit (double click, retry) with the same id returns the same record. */
+  request_id?: string;
   record_date: string;
   shift: string;
   machine_id?: string | null;

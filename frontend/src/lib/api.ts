@@ -21,7 +21,7 @@ import type {
   AppUser, UserCreateInput, UserUpdateInput,
   PortfolioAccessMe, PortfolioAccess, PortfolioAccessInput, PortfolioAccessUpdateInput,
   GoodsReceiptDetail, GoodsReceiptListItem, GoodsReceiptSavePayload, GoodsReceiptInwardPayload, GoodsReceiptEntry,
-  ShiftRecordListItem, ShiftRecordDetail, ShiftRecordScanPreview, ShiftRecordSavePayload,
+  ShiftRecordListItem, ShiftRecordListRow, ShiftRecordGroup, ShiftRecordGroupSku, ShiftRecordGroupMaterial, ShiftRecordDetail, ShiftRecordScanPreview, ShiftRecordSavePayload,
   InventoryListResponse, InventoryDetail, InspectionStatus, QcStatus,
 } from "./types";
 
@@ -758,7 +758,7 @@ async function getMaterialConsumptionSb(id: string): Promise<MaterialConsumption
 
 // -- Shift Record (migration 0103) -----------------------------------------
 type RawShiftRecord = {
-  id: string; display_id: string; record_date: string; shift: string; shipment_number: string | null;
+  id: string; display_id: string; record_no: number | null; record_date: string; shift: string; shipment_number: string | null;
   fg_sku_code_snapshot: string | null; trays_produced: number; total_pcs_per_pallet: number | null; fg_pallets: number; loose_trays: number; loose_carried_in: number; fg_generated_at: string | null; fg_sku_code_id: string | null;
   scrap_trays: number; hold_trays: number | null; scrap_reason: string | null; notes: string | null; client_time: string | null; recorded_at: string; qr_generation_id: string | null;
   machine_id: string | null; shift_supervisor: string | null; edited_at: string | null; cum_hold_yes: boolean | null; cum_hold_fg_trays: number | null; cum_hold_scrap_trays: number | null;
@@ -770,14 +770,14 @@ type RawShiftRecord = {
   }[];
 };
 const SR_SELECT =
-  "id, display_id, record_date, shift, shipment_number, fg_sku_code_snapshot, trays_produced, total_pcs_per_pallet, fg_pallets, loose_trays, loose_carried_in, fg_generated_at, fg_sku_code_id, scrap_trays, hold_trays, scrap_reason, notes, client_time, recorded_at, qr_generation_id, machine_id, shift_supervisor, edited_at, cum_hold_yes, cum_hold_fg_trays, cum_hold_scrap_trays, " +
+  "id, display_id, record_no, record_date, shift, shipment_number, fg_sku_code_snapshot, trays_produced, total_pcs_per_pallet, fg_pallets, loose_trays, loose_carried_in, fg_generated_at, fg_sku_code_id, scrap_trays, hold_trays, scrap_reason, notes, client_time, recorded_at, qr_generation_id, machine_id, shift_supervisor, edited_at, cum_hold_yes, cum_hold_fg_trays, cum_hold_scrap_trays, " +
   "machine:machines(code), recorded_by_user:app_users!recorded_by(full_name), " +
   "materials:shift_record_materials(id, sort_order, sku_code_id, sku_code_snapshot, category, pallet_display_id, quantity, unit, fully_consumed, inventory_quantity)";
 
 function flattenShiftRecord(r: RawShiftRecord): ShiftRecordListItem {
   const mats = [...(r.materials || [])].sort((a, b) => a.sort_order - b.sort_order);
   return {
-    id: r.id, display_id: r.display_id, record_date: r.record_date, shift: r.shift, machine: r.machine?.code ?? null, shift_supervisor: r.shift_supervisor ?? null,
+    id: r.id, display_id: r.display_id, record_no: r.record_no ?? null, record_date: r.record_date, shift: r.shift, machine: r.machine?.code ?? null, shift_supervisor: r.shift_supervisor ?? null,
     fg_sku_code: r.fg_sku_code_snapshot, trays_produced: r.trays_produced, fg_pallets: r.fg_pallets, loose_trays: r.loose_trays ?? 0, loose_carried_in: r.loose_carried_in ?? 0, fg_generated_at: r.fg_generated_at, scrap_trays: r.scrap_trays, hold_trays: r.hold_trays ?? 0,
     cum_hold_yes: r.cum_hold_yes, cum_hold_fg_trays: r.cum_hold_fg_trays ?? 0, cum_hold_scrap_trays: r.cum_hold_scrap_trays ?? 0,
     materials: mats.map((m) => `${m.sku_code_snapshot ?? "—"} ${m.quantity} ${m.unit}`).join(", "),
@@ -801,6 +801,63 @@ async function listShiftRecordsSb(
   if (error) throw new ApiError(500, error.message);
   const items = ((data || []) as unknown as RawShiftRecord[]).map(flattenShiftRecord);
   return { items, matched_count: count ?? items.length };
+}
+
+const SR_GROUP_PAGE_SIZE = 25;
+const SR_GROUP_COLS =
+  "record_date, shift, record_count, consolidated, trays_produced, scrap_trays, hold_trays, cum_hold_fg_trays, cum_hold_scrap_trays, fg_pallets, loose_trays, records_generated, records_qr_pending, first_recorded_at, last_recorded_at, last_edited_at, machines, supervisors, recorded_by_names, fg_sku_codes";
+
+/** Shift Record list, one entry per production date + shift (migration 0136 view). A group older than 2 days (factory time) is
+ *  consolidated: one row, its records loaded when expanded. A newer group lists its individual records. */
+async function listShiftRecordRowsSb(
+  params: { search?: string; date?: string; page?: number }
+): Promise<{ items: ShiftRecordListRow[]; matched_count: number }> {
+  const page = params.page && params.page > 0 ? params.page : 1;
+  let q = supabase.from("shift_record_groups").select(SR_GROUP_COLS, { count: "exact" });
+  if (params.date) q = q.eq("record_date", params.date);
+  if (params.search) q = q.ilike("search_text", ilikeTerm(params.search.toLowerCase()));
+  const { data, error, count } = await q
+    .order("record_date", { ascending: false }).order("shift", { ascending: true })
+    .range((page - 1) * SR_GROUP_PAGE_SIZE, page * SR_GROUP_PAGE_SIZE - 1);
+  if (error) throw new ApiError(500, error.message);
+  const groups = (data || []) as unknown as ShiftRecordGroup[];
+  const dates = [...new Set(groups.map((g) => g.record_date))];
+  const openDates = [...new Set(groups.filter((g) => !g.consolidated).map((g) => g.record_date))];
+  const consDates = [...new Set(groups.filter((g) => g.consolidated).map((g) => g.record_date))];
+  const [recs, mats] = await Promise.all([
+    openDates.length
+      ? (supabase.from("shift_records").select(SR_SELECT).in("record_date", openDates).order("record_no", { ascending: true }) as unknown as Promise<{ data: RawShiftRecord[] | null; error: { message: string } | null }>)
+      : Promise.resolve({ data: [] as RawShiftRecord[], error: null }),
+    consDates.length
+      ? (supabase.from("shift_record_group_materials").select("record_date, shift, sku_code, unit, quantity, lines").in("record_date", consDates) as unknown as Promise<{ data: (ShiftRecordGroupMaterial & { record_date: string; shift: string })[] | null; error: { message: string } | null }>)
+      : Promise.resolve({ data: [] as (ShiftRecordGroupMaterial & { record_date: string; shift: string })[], error: null }),
+  ]);
+  if (recs.error) throw new ApiError(500, recs.error.message);
+  if (mats.error) throw new ApiError(500, mats.error.message);
+  void dates;
+  const items: ShiftRecordListRow[] = groups.map((g) => ({
+    key: `${g.record_date}|${g.shift}`,
+    group: g,
+    materials: g.consolidated ? (mats.data || []).filter((m) => m.record_date === g.record_date && m.shift === g.shift).map((m) => ({ sku_code: m.sku_code, unit: m.unit, quantity: Number(m.quantity), lines: m.lines })) : [],
+    records: g.consolidated ? null : (recs.data || []).filter((r) => r.record_date === g.record_date && r.shift === g.shift).map(flattenShiftRecord),
+  }));
+  return { items, matched_count: count ?? items.length };
+}
+
+/** Everything inside one consolidated date + shift: its original records, SKU-wise breakdown and materials. */
+async function getShiftRecordGroupSb(date: string, shift: string): Promise<{ records: ShiftRecordListItem[]; skus: ShiftRecordGroupSku[]; materials: ShiftRecordGroupMaterial[] }> {
+  const [recs, skus, mats] = await Promise.all([
+    supabase.from("shift_records").select(SR_SELECT).eq("record_date", date).eq("shift", shift).order("record_no", { ascending: true }) as unknown as Promise<{ data: RawShiftRecord[] | null; error: { message: string } | null }>,
+    supabase.from("shift_record_group_skus").select("fg_sku_code, record_count, trays_produced, scrap_trays, hold_trays, cum_hold_fg_trays, fg_pallets, loose_trays").eq("record_date", date).eq("shift", shift) as unknown as Promise<{ data: ShiftRecordGroupSku[] | null; error: { message: string } | null }>,
+    supabase.from("shift_record_group_materials").select("sku_code, unit, quantity, lines").eq("record_date", date).eq("shift", shift) as unknown as Promise<{ data: ShiftRecordGroupMaterial[] | null; error: { message: string } | null }>,
+  ]);
+  const err = recs.error || skus.error || mats.error;
+  if (err) throw new ApiError(500, err.message);
+  return {
+    records: (recs.data || []).map(flattenShiftRecord),
+    skus: skus.data || [],
+    materials: (mats.data || []).map((m) => ({ ...m, quantity: Number(m.quantity) })),
+  };
 }
 
 async function getShiftRecordSb(id: string): Promise<ShiftRecordDetail> {
@@ -3600,6 +3657,9 @@ export const api = {
   // (RLS); every write is one Postgres function (scan check / save / delete).
   listShiftRecords: (params: { search?: string; date?: string; page?: number } = {}) =>
     cachedList(listCacheKey("shift-record", { search: params.search, date: params.date, page: params.page }), () => listShiftRecordsSb(params)),
+  listShiftRecordRows: (params: { search?: string; date?: string; page?: number } = {}) =>
+    cachedList(listCacheKey("shift-record", { rows: 1, search: params.search, date: params.date, page: params.page }), () => listShiftRecordRowsSb(params)),
+  getShiftRecordGroup: (date: string, shift: string) => getShiftRecordGroupSb(date, shift),
   getShiftRecord: (id: string) => getShiftRecordSb(id),
   previewShiftRecordScan: (scan: string, skuCodeId: string | null, recordId?: string | null) =>
     sbRequest<ShiftRecordScanPreview>(() =>
