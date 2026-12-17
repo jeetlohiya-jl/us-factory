@@ -56,6 +56,7 @@ export default function PackingListPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [viewing, setViewing] = useState(false);
   const [data, setData] = useState<PackingListData | null>(null);
 
   const [poNumber, setPoNumber] = useState("");
@@ -126,25 +127,47 @@ export default function PackingListPanel({
     { combo: 0, qty: 0 }
   );
 
+  function buildPayload() {
+    return {
+      po_number: poNumber.trim() || null,
+      po_date: poDate || null,
+      pi_number: null,
+      ship_to_address: shipTo.trim() || null,
+      trailer_number: trailer.trim() || null,
+      line_items: (data?.line_items || []).map((li) => ({
+        id: li.id,
+        uom: (lineEdits[li.id]?.uom || "").trim() || null,
+        total_combo: num(lineEdits[li.id]?.total_combo),
+        trays_per_sleeve: (lineEdits[li.id]?.trays_per_sleeve || "").trim() || null,
+        sleeves_per_combo: (lineEdits[li.id]?.sleeves_per_combo || "").trim() || null,
+      })),
+    };
+  }
+
+  // "View": shows the packing list as it would print with what is typed now, in a new tab -- nothing is saved.
+  async function handleView() {
+    if (!data) return;
+    setViewing(true);
+    setError(null);
+    const tab = window.open("", "_blank");          // opened synchronously so the pop-up blocker allows it
+    try {
+      const url = await api.previewPackingListPdf(shipmentId, buildPayload());
+      if (tab) tab.location.href = url;
+      else window.open(url, "_blank");
+    } catch (e) {
+      tab?.close();
+      setError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Failed to open the Packing List");
+    } finally {
+      setViewing(false);
+    }
+  }
+
   async function handleSaveAndPrint() {
     if (!data) return;
     setSaving(true);
     setError(null);
     try {
-      await api.savePackingList(shipmentId, {
-        po_number: poNumber.trim() || null,
-        po_date: poDate || null,
-        pi_number: null,
-        ship_to_address: shipTo.trim() || null,
-        trailer_number: trailer.trim() || null,
-        line_items: data.line_items.map((li) => ({
-          id: li.id,
-          uom: (lineEdits[li.id]?.uom || "").trim() || null,
-          total_combo: num(lineEdits[li.id]?.total_combo),
-          trays_per_sleeve: (lineEdits[li.id]?.trays_per_sleeve || "").trim() || null,
-          sleeves_per_combo: (lineEdits[li.id]?.sleeves_per_combo || "").trim() || null,
-        })),
-      });
+      await api.savePackingList(shipmentId, buildPayload());
       await api.downloadPackingListPdf(shipmentId, shipmentNumber);
       onClose();
     } catch (e) {
@@ -286,7 +309,10 @@ export default function PackingListPanel({
         <div className="sp-foot">
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <div className="sp-foot-right">
-            <button className="btn btn-primary" disabled={loading || saving || !data} onClick={handleSaveAndPrint}>
+            <button className="btn btn-ghost" disabled={loading || saving || viewing || !data} onClick={handleView} title="Open the packing list in a new tab without saving">
+              {viewing ? "Opening…" : "View"}
+            </button>
+            <button className="btn btn-primary" disabled={loading || saving || viewing || !data} onClick={handleSaveAndPrint}>
               {saving ? "Generating…" : "Save & Print"}
             </button>
           </div>

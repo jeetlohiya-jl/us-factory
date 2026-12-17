@@ -3437,6 +3437,27 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  // "View": renders the packing list from the values currently in the form, WITHOUT saving them (POST .../packing-list-preview
+  // rolls its transaction back). Returns a blob URL the caller opens in a tab.
+  previewPackingListPdf: async (shipmentId: string, payload: PackingListSavePayload): Promise<string> => {
+    const authHeader = await getAuthHeader();
+    const res = await fetch(`${BASE}/api/v1/customer-shipments/${shipmentId}/packing-list-preview`, {
+      method: "POST",
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": "application/json",
+        ...(getCurrentProduct() ? { "X-Product": getCurrentProduct() as string } : {}),
+      },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      let detail = res.statusText;
+      try { const d = await res.json(); detail = d.detail || JSON.stringify(d); } catch { /* ignore */ }
+      throw new ApiError(res.status, detail);
+    }
+    return URL.createObjectURL(await res.blob());
+  },
   downloadPackingListPdf: async (shipmentId: string, shipmentNumber: string) => {
     const authHeader = await getAuthHeader();
     // 2026-09-28 fix -- this raw fetch was missing the X-Product header

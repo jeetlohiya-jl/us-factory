@@ -249,6 +249,35 @@ def download_packing_list(
     )
 
 
+@router.post("/{shipment_id}/packing-list-preview")
+def preview_packing_list(
+    shipment_id: uuid.UUID,
+    body: schemas.PackingListSaveIn,
+    db: Session = Depends(get_db),
+    _perm=Depends(require("view")),
+):
+    """"View" on the Print Packing List panel: renders the packing list from the values currently typed in the form
+    WITHOUT saving anything. The fields are applied inside this request's transaction only so the normal renderer can read
+    them, and the transaction is rolled back before returning -- nothing (shipment fields, line items, SKU versions) is
+    persisted. The PDF is returned inline so the browser shows it instead of downloading it."""
+    shipment = db.query(models.CustomerShipment).filter(models.CustomerShipment.id == shipment_id).first()
+    if not shipment:
+        raise HTTPException(status_code=404, detail="Customer Shipment not found")
+    try:
+        packing_list_service.save_packing_list_fields(
+            db, shipment,
+            po_number=body.po_number, po_date=body.po_date, pi_number=body.pi_number,
+            ship_to_address=body.ship_to_address, trailer_number=body.trailer_number,
+            line_items=[li.model_dump() for li in body.line_items],
+        )
+        pdf_bytes = packing_list_service.generate_packing_list_pdf(db, shipment)
+    finally:
+        db.rollback()
+    filename = f"Packing_List_{shipment.shipment_number}.pdf"
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{filename}"'})
+
+
 @router.delete("/{shipment_id}", status_code=204)
 def delete(
     shipment_id: uuid.UUID,
