@@ -7,8 +7,8 @@ import { unitLabel } from "@/lib/units";
 
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
-export default function ShiftRecordDetailPanel({ record, canDelete, canEdit, canGenerate, onClose, onDelete, onEdit, onGenerate, generating, generateError }: {
-  record: ShiftRecordDetail; canDelete: boolean; canEdit: boolean; canGenerate: boolean; onClose: () => void; onDelete: () => void; onEdit: () => void;
+export default function ShiftRecordDetailPanel({ record, canDelete, canEdit, canGenerate, onOpenRecord, onClose, onDelete, onEdit, onGenerate, generating, generateError }: {
+  record: ShiftRecordDetail; canDelete: boolean; canEdit: boolean; canGenerate: boolean; onOpenRecord?: (id: string) => void; onClose: () => void; onDelete: () => void; onEdit: () => void;
   onGenerate: () => void; generating: boolean; generateError: string | null;
 }) {
   const generated = !!record.fg_generated_at;
@@ -93,6 +93,15 @@ export default function ShiftRecordDetailPanel({ record, canDelete, canEdit, can
             )}
             {generated && record.fg_pallets > 0 && record.pallets.length === 0 && (
               <div className="error-banner" style={{ marginTop: 8 }}>The pallets for this record could not be loaded, so the print buttons are hidden. Reload the page; if it persists, ask an admin to check that migration 0138 has been run.</div>
+            )}
+            {record.entry_records && record.entry_records.length > 0 && (
+              <div className="hint-text" style={{ marginTop: 10 }}>
+                Saved together with {record.entry_records.length === 1 ? "another machine" : `${record.entry_records.length} other machines`}:{" "}
+                {record.entry_records.map((x, i) => (
+                  <span key={x.id}>{i > 0 ? ", " : ""}<button type="button" className="btn-tertiary" style={{ padding: 0 }} onClick={() => onOpenRecord?.(x.id)}>{x.display_id}{x.machine ? ` (${x.machine})` : ""}</button></span>
+                ))}
+                . Each machine has its own FG QRs.
+              </div>
             )}
             {generateError && <div className="error-banner" style={{ marginTop: 8 }}>{generateError}</div>}
             {record.qr_batch && <div className="hint-text" style={{ marginTop: 6 }}>QR batch {record.qr_batch} — print the labels. The pallets are stored automatically on the floor.</div>}

@@ -2,7 +2,7 @@ import { getAuthHeader } from "./session";
 import { supabase } from "./supabaseClient";
 import { cachedList, invalidateListCache, invalidateListCacheEndingWith, listCacheKey } from "./listCache";
 import { getCurrentProduct } from "./currentProduct";
-import type {
+import type { ShiftRecordMultiPayload, ShiftRecordMultiResult,
   InspectionDetail, InspectionListItem, SkuCode, SkuVersion, ChecklistItemRef, MeResponse, Category, ImageType, LineItem,
   QcMeta, QcListItem, QcDetail, QcManualCategory, QcAttributeDefinition, QcFgtrayCriterion, QcSamplingPlanTier,
   Pallet, QrGenerationListItem, QrGenerationDetail, StorageRecordDetail, LocationRef, LocationAdmin, ProductionRun,
@@ -758,7 +758,7 @@ async function getMaterialConsumptionSb(id: string): Promise<MaterialConsumption
 
 // -- Shift Record (migration 0103) -----------------------------------------
 type RawShiftRecord = {
-  id: string; display_id: string; record_no: number | null; record_date: string; shift: string; shipment_number: string | null;
+  id: string; display_id: string; record_no: number | null; entry_id: string | null; record_date: string; shift: string; shipment_number: string | null;
   fg_sku_code_snapshot: string | null; trays_produced: number; total_pcs_per_pallet: number | null; fg_pallets: number; loose_trays: number; loose_carried_in: number; fg_generated_at: string | null; fg_sku_code_id: string | null;
   scrap_trays: number; hold_trays: number | null; scrap_reason: string | null; notes: string | null; client_time: string | null; recorded_at: string; qr_generation_id: string | null;
   machine_id: string | null; shift_supervisor: string | null; edited_at: string | null; cum_hold_yes: boolean | null; cum_hold_fg_trays: number | null; cum_hold_scrap_trays: number | null;
@@ -770,7 +770,7 @@ type RawShiftRecord = {
   }[];
 };
 const SR_SELECT =
-  "id, display_id, record_no, record_date, shift, shipment_number, fg_sku_code_snapshot, trays_produced, total_pcs_per_pallet, fg_pallets, loose_trays, loose_carried_in, fg_generated_at, fg_sku_code_id, scrap_trays, hold_trays, scrap_reason, notes, client_time, recorded_at, qr_generation_id, machine_id, shift_supervisor, edited_at, cum_hold_yes, cum_hold_fg_trays, cum_hold_scrap_trays, " +
+  "id, display_id, record_no, entry_id, record_date, shift, shipment_number, fg_sku_code_snapshot, trays_produced, total_pcs_per_pallet, fg_pallets, loose_trays, loose_carried_in, fg_generated_at, fg_sku_code_id, scrap_trays, hold_trays, scrap_reason, notes, client_time, recorded_at, qr_generation_id, machine_id, shift_supervisor, edited_at, cum_hold_yes, cum_hold_fg_trays, cum_hold_scrap_trays, " +
   "machine:machines(code), recorded_by_user:app_users!recorded_by(full_name), " +
   "materials:shift_record_materials(id, sort_order, sku_code_id, sku_code_snapshot, category, pallet_display_id, quantity, unit, fully_consumed, inventory_quantity)";
 
@@ -882,8 +882,16 @@ async function getShiftRecordSb(id: string): Promise<ShiftRecordDetail> {
     qrBatch = batch.data?.batch_display_id ?? null;
   }
   const mats = [...(r.materials || [])].sort((a, b) => a.sort_order - b.sort_order);
+  // Other machine sections saved in the same form (migration 0139).
+  let entryRecords: ShiftRecordDetail["entry_records"] = [];
+  if (r.entry_id) {
+    const { data: sib } = await supabase.from("shift_records").select("id, display_id, record_no, fg_sku_code_snapshot, machine:machines(code)")
+      .eq("entry_id", r.entry_id).neq("id", r.id).order("record_no") as unknown as { data: { id: string; display_id: string; record_no: number | null; fg_sku_code_snapshot: string | null; machine: { code: string } | { code: string }[] | null }[] | null };
+    entryRecords = (sib || []).map((x) => ({ id: x.id, display_id: x.display_id, record_no: x.record_no, fg_sku_code: x.fg_sku_code_snapshot, machine: (Array.isArray(x.machine) ? x.machine[0]?.code : x.machine?.code) || null }));
+  }
   return {
     ...flattenShiftRecord(r),
+    entry_records: entryRecords,
     shipment_number: r.shipment_number, total_pcs_per_pallet: r.total_pcs_per_pallet, notes: r.notes, scrap_reason: r.scrap_reason, client_time: r.client_time,
     qr_batch: qrBatch, fg_sku_code_id: r.fg_sku_code_id, machine_id: r.machine_id, edited_at: r.edited_at, pallets,
     material_lines: mats.map((m) => ({
@@ -3704,6 +3712,18 @@ export const api = {
   saveShiftRecord: async (payload: ShiftRecordSavePayload) => {
     const res = await sbRequest<{ id: string; display_id: string; fg_pallets: { id: string; display_id: string; trays: number }[]; qr_generation_id: string | null }>(() =>
       supabase.rpc("shift_record_save", { _payload: payload }) as unknown as Promise<{ data: { id: string; display_id: string; fg_pallets: { id: string; display_id: string; trays: number }[]; qr_generation_id: string | null } | null; error: { message: string; code?: string } | null }>,
+      { denied: "You do not have permission to create Shift Records." }
+    );
+    invalidateListCache("shift-record");
+    invalidateListCache("inventory");
+    invalidateListCache("rm-storage");
+    invalidateListCache("fg-storage");
+    return res;
+  },
+  // One form with several machine sections: one linked record per section, all or nothing (migration 0139).
+  saveShiftRecordMulti: async (payload: ShiftRecordMultiPayload) => {
+    const res = await sbRequest<ShiftRecordMultiResult>(() =>
+      supabase.rpc("shift_record_save_multi", { _payload: payload }) as unknown as Promise<{ data: ShiftRecordMultiResult | null; error: { message: string; code?: string } | null }>,
       { denied: "You do not have permission to create Shift Records." }
     );
     invalidateListCache("shift-record");

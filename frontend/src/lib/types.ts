@@ -2304,6 +2304,8 @@ export interface ShiftRecordListRow {
 }
 
 export interface ShiftRecordDetail extends ShiftRecordListItem {
+  /** The other machine sections saved in the same form (migration 0139); empty for a single-machine record. */
+  entry_records: { id: string; display_id: string; record_no: number | null; fg_sku_code: string | null; machine: string | null }[];
   shipment_number: string | null;
   total_pcs_per_pallet: number | null;
   notes: string | null;
@@ -2333,6 +2335,19 @@ export interface ShiftRecordScanPreview {
   kg_per_box: number | null;
 }
 
+/** One form, several machine sections (migration 0139): the shared shift details plus one payload per machine. */
+export interface ShiftRecordMultiPayload {
+  request_id?: string;
+  record_date: string;
+  shift: string;
+  shift_supervisor?: string | null;
+  sections: Omit<ShiftRecordSavePayload, "record_date" | "shift" | "shift_supervisor" | "request_id">[];
+}
+export interface ShiftRecordMultiResult {
+  entry_id: string;
+  duplicate: boolean;
+  records: { id: string; display_id: string }[];
+}
 export interface ShiftRecordSavePayload {
   /** Client-made id for this save; a repeated submit (double click, retry) with the same id returns the same record. */
   request_id?: string;

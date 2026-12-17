@@ -21,7 +21,7 @@ export default function ShiftRecordPage() {
   // consolidated groups the user has opened: their original records, SKU-wise breakdown and materials
   const [expanded, setExpanded] = useState<Record<string, { loading: boolean; error?: string; records?: ShiftRecordListItem[]; skus?: ShiftRecordGroupSku[]; materials?: ShiftRecordGroupMaterial[] }>>({});
   // "Save & Create New": the next blank form keeps the date and shift
-  const [nextForm, setNextForm] = useState<{ key: number; date: string; shift: string; notice: string } | null>(null);
+  const [nextForm, setNextForm] = useState<{ key: number; date: string; shift: string; supervisor: string; notice: string } | null>(null);
   const [matchedCount, setMatchedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -238,12 +238,12 @@ export default function ShiftRecordPage() {
       {showNew && (
         <ShiftRecordForm
           key={nextForm ? nextForm.key : "new"}
-          initialDate={nextForm?.date} initialShift={nextForm?.shift} notice={nextForm?.notice}
+          initialDate={nextForm?.date} initialShift={nextForm?.shift} initialSupervisor={nextForm?.supervisor} notice={nextForm?.notice}
           onClose={() => { setShowNew(false); setNextForm(null); }}
           onSaved={(id) => { setShowNew(false); setNextForm(null); invalidateListCache(MODULE); refresh(); openRecord(id); }}
           onSavedAndNew={(saved) => {
             invalidateListCache(MODULE); refresh();
-            setNextForm({ key: Date.now(), date: saved.date, shift: saved.shift, notice: `${saved.display_id} saved. Its FG QRs can be generated and printed from the list (open the record). Enter the next record for ${saved.shift}, ${saved.date}.` });
+            setNextForm({ key: Date.now(), date: saved.date, shift: saved.shift, supervisor: saved.supervisor, notice: `${saved.count > 1 ? `${saved.count} machine records saved (from ${saved.display_id})` : `${saved.display_id} saved`}. Its FG QRs can be generated and printed from the list (open the record). Enter the next record for ${saved.shift}, ${saved.date}.` });
           }}
         />
       )}
@@ -255,7 +255,7 @@ export default function ShiftRecordPage() {
         />
       )}
       {open && (
-        <ShiftRecordDetailPanel record={open} canDelete={!!perms?.can_delete} canEdit={!!perms?.can_edit} onEdit={() => startEdit(open.id)} canGenerate={!!perms?.can_create} generating={generating} generateError={generateError} onGenerate={doGenerate} onClose={() => setOpen(null)} onDelete={() => setDeleteTarget({ id: open.id, display_id: open.display_id })} />
+        <ShiftRecordDetailPanel record={open} onOpenRecord={(id) => openRecord(id)} canDelete={!!perms?.can_delete} canEdit={!!perms?.can_edit} onEdit={() => startEdit(open.id)} canGenerate={!!perms?.can_create} generating={generating} generateError={generateError} onGenerate={doGenerate} onClose={() => setOpen(null)} onDelete={() => setDeleteTarget({ id: open.id, display_id: open.display_id })} />
       )}
       {deleteTarget && (
         <ConfirmDialog
