@@ -192,6 +192,11 @@ def set_status(
     shipment = db.query(models.CustomerShipment).filter(models.CustomerShipment.id == shipment_id).first()
     if not shipment:
         raise HTTPException(status_code=404, detail="Customer Shipment not found")
+    if body.status == "pickup_complete":
+        # Out for Delivery / Delivered only follow Container Loaded; going BACK to Container Loaded is an admin correction.
+        actor = db.query(models.AppUser).filter(models.AppUser.id == current_user.user_id).first()
+        if not actor or not actor.is_admin:
+            raise HTTPException(status_code=403, detail="Only an admin can move a record back to Container Loaded.")
     try:
         customer_shipment_service.set_manual_status(db, shipment, body.status, actor_user_id=current_user.user_id)
     except customer_shipment_service.StatusError as e:

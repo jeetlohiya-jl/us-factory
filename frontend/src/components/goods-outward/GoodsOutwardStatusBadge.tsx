@@ -20,10 +20,16 @@ const CLASS: Record<GoodsOutwardStatus, string> = {
 /** The manual moves allowed from a status (same rules as customer_shipment_service.set_manual_status). */
 export const GO_MANUAL_NEXT: Partial<Record<GoodsOutwardStatus, { to: "pickup_complete" | "out_for_delivery" | "delivered"; label: string }[]>> = {
   pickup_complete: [{ to: "out_for_delivery", label: "Out for Delivery" }],
-  // Once a container is Out for Delivery it does not go back to Container Loaded (the server still accepts that step, the screen does not offer it).
+  // Once a container is Out for Delivery it does not go back to Container Loaded -- except by an admin (see goManualNext).
   out_for_delivery: [{ to: "delivered", label: "Delivered" }],
   delivered: [{ to: "out_for_delivery", label: "Out for Delivery" }],
 };
+
+/** The moves a user may make from a status: GO_MANUAL_NEXT, plus -- for an admin only -- Out for Delivery -> Container Loaded. */
+export function goManualNext(status: GoodsOutwardStatus | string, isAdmin: boolean): { to: "pickup_complete" | "out_for_delivery" | "delivered"; label: string }[] {
+  const base = GO_MANUAL_NEXT[status as GoodsOutwardStatus] || [];
+  return isAdmin && status === "out_for_delivery" ? [...base, { to: "pickup_complete", label: "Container Loaded" }] : base;
+}
 
 export default function GoodsOutwardStatusBadge({ status }: { status: GoodsOutwardStatus | string }) {
   const s = (status in GO_STATUS_LABEL ? status : "pending") as GoodsOutwardStatus;
@@ -37,14 +43,16 @@ export default function GoodsOutwardStatusBadge({ status }: { status: GoodsOutwa
 export function GoodsOutwardStatusSelect({
   status,
   busy,
+  isAdmin,
   onChange,
 }: {
   status: GoodsOutwardStatus | string;
   busy?: boolean;
+  isAdmin?: boolean;
   onChange: (to: "pickup_complete" | "out_for_delivery" | "delivered") => void;
 }) {
   const s = (status in GO_STATUS_LABEL ? status : "pending") as GoodsOutwardStatus;
-  const next = GO_MANUAL_NEXT[s] || [];
+  const next = goManualNext(s, !!isAdmin);
   return (
     <span className={`badge ${CLASS[s]} badge-select`}>
       <select

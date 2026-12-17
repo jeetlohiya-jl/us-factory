@@ -4,10 +4,11 @@ import { api, ApiError } from "@/lib/api";
 import type { GoodsOutwardDetail, GoodsOutwardScannedPallet, OviDetail } from "@/lib/types";
 import CameraQrScanner from "@/components/storage/CameraQrScanner";
 import PackingListPanel from "@/components/goods-outward/PackingListPanel";
-import GoodsOutwardStatusBadge, { GO_MANUAL_NEXT, GO_STATUS_LABEL, GoodsOutwardStatusSelect } from "@/components/goods-outward/GoodsOutwardStatusBadge";
+import GoodsOutwardStatusBadge, { GO_STATUS_LABEL, GoodsOutwardStatusSelect, goManualNext } from "@/components/goods-outward/GoodsOutwardStatusBadge";
 import OviPanel from "@/components/outward-vehicle-inspection/OviPanel";
 import { T } from "@/lib/terms";
 import { useProduct } from "@/lib/productContext";
+import { useMe } from "@/lib/useMe";
 
 // Exactly the OVI list page's own canView(): Pending/Draft opens editable
 // (there's nothing finished yet to just review), Hold/Approved opens
@@ -89,6 +90,7 @@ export default function GoodsOutwardDetailPanel({
   const [packingListOpen, setPackingListOpen] = useState(false);
   // Goods Outward status: Out for Delivery / Delivered are set by hand (the first three follow the scans by themselves).
   const [statusBusy, setStatusBusy] = useState(false);
+  const me = useMe();
   // A scan that resolved to a real, matching FG pallet but hasn't been
   // confirmed yet -- nothing is picked (no api.pickPallet call) until the
   // operator clicks OK on the confirm card below. rawScan is kept alongside
@@ -274,8 +276,8 @@ export default function GoodsOutwardDetailPanel({
               <Kv
                 label="Status"
                 value={
-                  canEdit && (GO_MANUAL_NEXT[record.shipment_status] || []).length > 0 ? (
-                    <GoodsOutwardStatusSelect status={record.shipment_status} busy={statusBusy} onChange={applyStatus} />
+                  canEdit && goManualNext(record.shipment_status, !!me?.is_admin).length > 0 ? (
+                    <GoodsOutwardStatusSelect status={record.shipment_status} busy={statusBusy} isAdmin={!!me?.is_admin} onChange={applyStatus} />
                   ) : (
                     <GoodsOutwardStatusBadge status={record.shipment_status} />
                   )
