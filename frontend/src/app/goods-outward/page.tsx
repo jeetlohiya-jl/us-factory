@@ -185,7 +185,12 @@ export default function GoodsOutwardPage() {
                   <td className="mono">{r.shipment_number}</td>
                   <td>{r.customer}</td>
                   <td>
-                    {r.customer_po || r.sales_order_number ? (
+                    {r.sales_order_numbers.length > 1 ? (
+                      <>
+                        <span className="mono">{r.sales_order_numbers.length} sales orders</span>
+                        <div className="hint-text" style={{ margin: 0 }}>{r.sales_order_numbers.join(", ")}</div>
+                      </>
+                    ) : r.customer_po || r.sales_order_number ? (
                       <>
                         <span className="mono">{r.customer_po || "—"}</span>
                         <div className="hint-text" style={{ margin: 0 }}>

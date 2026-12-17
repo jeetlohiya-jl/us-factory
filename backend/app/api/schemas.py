@@ -1068,6 +1068,45 @@ class CustomerShipmentStatusIn(BaseModel):
     status: Literal["pickup_complete", "out_for_delivery", "delivered"]
 
 
+class SalesOrderLineIn(BaseModel):
+    sku_code_id: uuid.UUID
+    ordered_trays: int
+
+
+class SalesOrderCreateIn(BaseModel):
+    customer: str
+    sales_order_number: str
+    customer_po: Optional[str] = None
+    po_date: Optional[date_type] = None
+    lines: list[SalesOrderLineIn] = []
+
+
+class SalesOrderAddIn(BaseModel):
+    sales_order_id: uuid.UUID
+
+
+class NewShipmentForSalesOrderIn(BaseModel):
+    shipment_number: Optional[str] = None
+
+
+class SalesOrderOut(BaseModel):
+    id: uuid.UUID
+    sales_order_number: str
+    customer: str
+
+
+class SalesOrderShipmentOut(BaseModel):
+    id: uuid.UUID
+    shipment_number: str
+    container_number: str
+
+
+class SalesOrderAddOut(BaseModel):
+    moved_lines: int = 0
+    new_lines: int = 0
+    records_removed: int = 0
+
+
 class CustomerShipmentStatusOut(BaseModel):
     id: uuid.UUID
     status: str

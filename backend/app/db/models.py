@@ -1387,15 +1387,46 @@ class CustomerShipmentLineItem(Base):
     # trays ordered on the Zoho Sales Order for this line (migration 0123) -- a reference only
     po_trays = Column(Integer, nullable=True)
     total_combo = Column(Numeric, nullable=True)
+    # migration 0141 -- which Sales Order this line fulfils, and how many trays of it ship on this record
+    sales_order_id = Column(UUID(as_uuid=True), ForeignKey("sales_orders.id", ondelete="SET NULL"), nullable=True)
+    ship_trays = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
 
     customer_shipment = relationship("CustomerShipment", back_populates="line_items")
+    sales_order = relationship("SalesOrder")
     sku_code = relationship("SkuCode")
     sku_version = relationship("SkuVersion")
     production_run_links = relationship(
         "CustomerShipmentLineItemProductionRun", back_populates="line_item",
         cascade="all, delete-orphan",
     )
+
+
+class SalesOrder(ProductScoped, Base):
+    """A customer Sales Order (from Zoho or entered by hand). One Goods Outward record can carry several, and one
+    Sales Order can be spread over several records -- the link is CustomerShipmentLineItem.sales_order_id (migration 0141)."""
+    __tablename__ = "sales_orders"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=gen_uuid)
+    sales_order_number = Column(Text, nullable=False)
+    customer = Column(Text, nullable=False)
+    customer_po = Column(Text, nullable=True)
+    po_date = Column(Date, nullable=True)
+    zoho_salesorder_id = Column(Text, nullable=True)
+    shipment_created = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+
+    lines = relationship("SalesOrderLine", back_populates="sales_order", cascade="all, delete-orphan")
+
+
+class SalesOrderLine(Base):
+    __tablename__ = "sales_order_lines"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=gen_uuid)
+    sales_order_id = Column(UUID(as_uuid=True), ForeignKey("sales_orders.id", ondelete="CASCADE"), nullable=False)
+    sku_code_id = Column(UUID(as_uuid=True), ForeignKey("sku_codes.id"), nullable=False)
+    sku_code_snapshot = Column(Text, nullable=True)
+    ordered_trays = Column(Integer, nullable=False, default=0)
+
+    sales_order = relationship("SalesOrder", back_populates="lines")
 
 
 class CustomerShipmentLineItemProductionRun(Base):

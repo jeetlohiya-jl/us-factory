@@ -13,7 +13,7 @@ import type { ShiftRecordMultiPayload, ShiftRecordMultiResult,
   RqcListItem, RqcDetail, RqcSavePayload, RqcApprovalEntryPayload, RqcCoaEntry, RqcCoaObservation,
   CustomerShipmentListItem, CustomerShipmentDetail, CustomerShipmentCreatePayload, CustomerShipmentCreateResult, CustomerShipmentUpdatePayload, LinkedProductionRun,
   ShipmentPickingListItem, ShipmentPickingDetail, PalletLifecycleStatus,
-  GoodsOutwardListItem, GoodsOutwardDetail, GoodsOutwardLineItem, GoodsOutwardStatus, GoodsOutwardScannedPallet,
+  GoodsOutwardListItem, SalesOrderSummary, GoodsOutwardDetail, GoodsOutwardLineItem, GoodsOutwardStatus, GoodsOutwardScannedPallet,
   PackingListData, PackingListLineItem, PackingListSavePayload, FgInventoryRow,
   OviListItem, OviDetail, OviSavePayload, OviImageType, OviImage,
   MachineDowntimeRecord, MachineDowntimeSavePayload,
@@ -1819,6 +1819,8 @@ type RawGoLineItem = {
   id: string; sku_code_id: string | null; sku_version_id: string | null;
   sku_code_snapshot: string | null; sku_version_snapshot: string | null;
   pallets_required: number; po_trays: number | null; pcs: number | null; pcs_per_sleeve: string | null;
+  sales_order_id: string | null; ship_trays: number | null;
+  sales_order: { sales_order_number: string; customer_po: string | null } | { sales_order_number: string; customer_po: string | null }[] | null;
   production_runs?: RawLinkedRun[];
   picking_request: RawGoPickingRequest;
 };
@@ -1834,7 +1836,8 @@ function flattenOutwardInspection(raw: RawGoShipment["outward_inspection"]): { i
 }
 
 const GO_LINE_ITEM_SELECT =
-  "id,sku_code_id,sku_version_id,sku_code_snapshot,sku_version_snapshot,pallets_required,po_trays,pcs,pcs_per_sleeve," +
+  "id,sku_code_id,sku_version_id,sku_code_snapshot,sku_version_snapshot,pallets_required,po_trays,pcs,pcs_per_sleeve,sales_order_id,ship_trays," +
+  "sales_order:sales_orders(sales_order_number,customer_po)," +
   "production_runs:customer_shipment_line_item_production_runs(production_run:production_runs(id,run_number,total_fg_pallets))," +
   "picking_request:shipment_picking_requests(id,status,picks:shipment_picking_picks(id,pallet_id,picked_at," +
   "pallet:pallets(display_id,batch_code,source_production_run:production_runs(run_number))))";
@@ -1870,6 +1873,9 @@ function flattenGoLineItem(raw: RawGoLineItem): GoodsOutwardLineItem {
     id: raw.id, sku_code_id: raw.sku_code_id, sku_version_id: raw.sku_version_id,
     sku_code: raw.sku_code_snapshot, sku_version: raw.sku_version_snapshot,
     pallets_required: raw.pallets_required, po_trays: raw.po_trays, pcs: raw.pcs, pcs_per_sleeve: raw.pcs_per_sleeve,
+    sales_order_id: raw.sales_order_id ?? null, ship_trays: raw.ship_trays ?? null,
+    sales_order_number: (Array.isArray(raw.sales_order) ? raw.sales_order[0] : raw.sales_order)?.sales_order_number ?? null,
+    sales_order_customer_po: (Array.isArray(raw.sales_order) ? raw.sales_order[0] : raw.sales_order)?.customer_po ?? null,
     production_runs: flattenLinkedRuns(raw.production_runs),
     picking_request_id: req?.id ?? null,
     status: (req?.status as GoodsOutwardLineItem["status"]) || "pending",
@@ -1889,6 +1895,7 @@ function flattenGoListItem(raw: RawGoShipment): GoodsOutwardListItem {
     id: raw.id, shipment_number: raw.shipment_number, container_number: raw.container_number, customer: raw.customer,
     customer_po: raw.customer_po, sales_order_number: raw.sales_order_number, po_trays: raw.po_trays,
     sku_summary,
+    sales_order_numbers: Array.from(new Set(lineItems.map((li) => li.sales_order_number).filter((x): x is string => !!x))),
     pallets_required_total: lineItems.reduce((sum, li) => sum + (li.pallets_required || 0), 0),
     pallets_picked_total: lineItems.reduce((sum, li) => sum + li.picks.length, 0),
     status: aggregateGoStatus(lineItems),
@@ -3437,6 +3444,38 @@ export const api = {
     return request<{ id: string; status: string }>(`/api/v1/customer-shipments/${shipmentId}/status`, {
       method: "PUT",
       body: JSON.stringify({ status }),
+    });
+  },
+  // Sales orders on a Goods Outward record (migration 0141): one packing list can cover several, and one sales order can be spread
+  // over several records. The sales_order_summary view gives ordered / on-records / remaining trays per order.
+  listSalesOrdersForCustomer: async (customer: string): Promise<SalesOrderSummary[]> => {
+    const { data, error } = await supabase
+      .from("sales_order_summary")
+      .select("id,sales_order_number,customer,customer_po,po_date,ordered_trays,on_shipments_trays,shipment_count,shipment_numbers")
+      .ilike("customer", customer.replace(/[%_]/g, "\\$&"))
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw new ApiError(500, error.message);
+    return ((data || []) as unknown as Omit<SalesOrderSummary, "remaining_trays">[]).map((r) => ({
+      ...r, remaining_trays: Math.max((r.ordered_trays || 0) - (r.on_shipments_trays || 0), 0),
+    }));
+  },
+  addSalesOrderToGoodsOutward: async (shipmentId: string, salesOrderId: string) => {
+    invalidateListCache("goods-outward");
+    return request<{ moved_lines: number; new_lines: number; records_removed: number }>(`/api/v1/customer-shipments/${shipmentId}/sales-orders`, {
+      method: "POST", body: JSON.stringify({ sales_order_id: salesOrderId }),
+    });
+  },
+  removeSalesOrderFromGoodsOutward: async (shipmentId: string, salesOrderId: string) => {
+    invalidateListCache("goods-outward");
+    await request<void>(`/api/v1/customer-shipments/${shipmentId}/sales-orders/${salesOrderId}`, { method: "DELETE" });
+  },
+  createSalesOrder: async (payload: { customer: string; sales_order_number: string; customer_po?: string | null; po_date?: string | null; lines: { sku_code_id: string; ordered_trays: number }[] }) =>
+    request<{ id: string; sales_order_number: string; customer: string }>(`/api/v1/sales-orders`, { method: "POST", body: JSON.stringify(payload) }),
+  createGoodsOutwardForRemaining: async (salesOrderId: string, shipmentNumber?: string) => {
+    invalidateListCache("goods-outward");
+    return request<{ id: string; shipment_number: string; container_number: string }>(`/api/v1/sales-orders/${salesOrderId}/new-shipment`, {
+      method: "POST", body: JSON.stringify({ shipment_number: shipmentNumber?.trim() || null }),
     });
   },
   savePackingList: async (shipmentId: string, payload: PackingListSavePayload) => {

@@ -215,6 +215,7 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         .options(
             joinedload(models.CustomerShipment.line_items).joinedload(models.CustomerShipmentLineItem.sku_code),
             joinedload(models.CustomerShipment.line_items).joinedload(models.CustomerShipmentLineItem.sku_version),
+            joinedload(models.CustomerShipment.line_items).joinedload(models.CustomerShipmentLineItem.sales_order),
         )
         .filter(models.CustomerShipment.id == shipment.id)
         .one()
@@ -224,7 +225,18 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
     ship_to = shipment.ship_to_address or consignee_address
 
     rows: list[packing_list_pdf.PackingListRow] = []
-    for li in sorted(shipment.line_items, key=lambda x: x.sku_code_snapshot or ""):
+    # Sales orders on this record (migration 0141): with several, each row names its PO and the header lists them all.
+    orders = {}
+    for li in shipment.line_items:
+        if li.sales_order is not None:
+            orders[li.sales_order.id] = li.sales_order
+    multi_so = len(orders) > 1
+
+    def _po_ref(li) -> str:
+        so = li.sales_order
+        return (so.customer_po or so.sales_order_number) if so is not None else (shipment.po_number or "")
+
+    for li in sorted(shipment.line_items, key=lambda x: (_po_ref(x) if multi_so else "", x.sku_code_snapshot or "")):
         sc, sv = li.sku_code, li.sku_version
         key = _sku_key(sc, li.sku_code_snapshot)
         sku_no = PACKING_LIST_SKU_NO.get(key) or (sc.sku_code if sc and sc.sku_code else None) or li.sku_code_snapshot or "—"
@@ -249,11 +261,18 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
             description=description,
             detail="  ·  ".join(parts),
             uom=li.uom,
+            po_ref=_po_ref(li) if multi_so else "",
             qty=li.total_combo,
             trays_per_combo=trays_per_combo,
         ))
 
     po_date = f"{shipment.po_date.day} {shipment.po_date:%b %Y}" if shipment.po_date else ""
+    po_number = shipment.po_number or ""
+    if multi_so:
+        so_list = sorted(orders.values(), key=lambda o: o.sales_order_number)
+        po_number = ", ".join(dict.fromkeys((o.customer_po or o.sales_order_number) for o in so_list))
+        dates = list(dict.fromkeys(f"{o.po_date.day} {o.po_date:%b %Y}" for o in so_list if o.po_date))
+        po_date = ", ".join(dates)
     today = datetime.now(ZoneInfo("America/New_York")).date()     # Ship Date = the day the packing list is generated
     ship_date = f"{today.day} {today:%b %Y}"
     data = packing_list_pdf.PackingListData(
@@ -261,7 +280,7 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         consignee=_tidy_line(shipment.customer or ""),
         address_lines=_lines(consignee_address),
         ship_to_lines=_lines(ship_to),
-        po_number=shipment.po_number or "",
+        po_number=po_number,
         po_date=po_date,
         ship_date=ship_date,
         trailer=shipment.trailer_number or "",

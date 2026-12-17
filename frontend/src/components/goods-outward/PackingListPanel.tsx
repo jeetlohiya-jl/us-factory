@@ -47,10 +47,12 @@ function Kv({ label, value }: { label: string; value: React.ReactNode }) {
  * time.
  */
 export default function PackingListPanel({
-  shipmentId, shipmentNumber, onClose,
+  shipmentId, shipmentNumber, multiSalesOrder, onClose,
 }: {
   shipmentId: string;
   shipmentNumber: string;
+  /** Several sales orders on this record: each row prints its own PO and the header lists them, so PO No./PO Date are not typed here. */
+  multiSalesOrder?: boolean;
   onClose: () => void;
 }) {
   const [loading, setLoading] = useState(true);
@@ -215,14 +217,25 @@ export default function PackingListPanel({
                     <label>Ship To</label>
                     <textarea rows={3} value={shipTo} onChange={(e) => setShipTo(e.target.value)} placeholder="Ship-to address" />
                   </div>
-                  <div className="field">
-                    <label>PO No.</label>
-                    <input value={poNumber} onChange={(e) => setPoNumber(e.target.value)} placeholder="e.g. 134480" />
-                  </div>
-                  <div className="field">
-                    <label>PO Date</label>
-                    <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} />
-                  </div>
+                  {multiSalesOrder ? (
+                    <div className="field" style={{ gridColumn: "1 / -1" }}>
+                      <label>PO No. / PO Date</label>
+                      <div className="hint-text" style={{ margin: 0 }}>
+                        This packing list covers several sales orders, so each goods row prints its own PO No. and the header lists every PO. They come from the sales orders — change them there.
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="field">
+                        <label>PO No.</label>
+                        <input value={poNumber} onChange={(e) => setPoNumber(e.target.value)} placeholder="e.g. 134480" />
+                      </div>
+                      <div className="field">
+                        <label>PO Date</label>
+                        <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} />
+                      </div>
+                    </>
+                  )}
                   <div className="field">
                     <label>Trailer / Truck No.</label>
                     <input value={trailer} onChange={(e) => setTrailer(e.target.value)} placeholder="e.g. TRL-4821" />

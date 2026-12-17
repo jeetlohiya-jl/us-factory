@@ -21,10 +21,12 @@ from app.api import schemas
 from app.api.deps import get_current_user
 from app.api import deps
 from app.adapters.auth.base import AuthenticatedUser
-from app.domain import customer_shipment_service, packing_list_service
+from app.domain import customer_shipment_service, packing_list_service, sales_order_service
 from sqlalchemy.exc import IntegrityError
 
 router = APIRouter(prefix="/api/v1/customer-shipments", tags=["customer-shipment"])
+
+sales_orders_router = APIRouter(prefix="/api/v1/sales-orders", tags=["sales-orders"])
 
 MODULE = "customer_shipment"
 
@@ -204,6 +206,75 @@ def set_status(
         raise HTTPException(status_code=409, detail=str(e))
     db.commit()
     return schemas.CustomerShipmentStatusOut(id=shipment.id, status=shipment.status)
+
+
+def _get_shipment(db: Session, shipment_id) -> models.CustomerShipment:
+    shipment = db.query(models.CustomerShipment).filter(models.CustomerShipment.id == shipment_id).first()
+    if not shipment:
+        raise HTTPException(status_code=404, detail="Customer Shipment not found")
+    return shipment
+
+
+def _get_sales_order(db: Session, so_id) -> models.SalesOrder:
+    so = db.query(models.SalesOrder).filter(models.SalesOrder.id == so_id).first()
+    if not so:
+        raise HTTPException(status_code=404, detail="Sales order not found")
+    return so
+
+
+@sales_orders_router.post("", response_model=schemas.SalesOrderOut, status_code=201)
+def create_sales_order(body: schemas.SalesOrderCreateIn, db: Session = Depends(get_db), _perm=Depends(require("create"))):
+    """A sales order typed in by hand (any customer); Zoho sales orders arrive by the sync."""
+    try:
+        so = sales_order_service.create_sales_order(
+            db, customer=body.customer, number=body.sales_order_number, customer_po=body.customer_po, po_date=body.po_date,
+            lines=[l.model_dump() for l in body.lines])
+    except sales_order_service.SalesOrderError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    db.commit()
+    return schemas.SalesOrderOut(id=so.id, sales_order_number=so.sales_order_number, customer=so.customer)
+
+
+@sales_orders_router.post("/{sales_order_id}/new-shipment", response_model=schemas.SalesOrderShipmentOut, status_code=201)
+def new_shipment_for_remaining(
+    sales_order_id: uuid.UUID, body: schemas.NewShipmentForSalesOrderIn, db: Session = Depends(get_db),
+    current_user: AuthenticatedUser = Depends(get_current_user), _perm=Depends(require("create")),
+):
+    """Another Goods Outward record (another packing list) for the trays of this sales order not on any record yet."""
+    so = _get_sales_order(db, sales_order_id)
+    try:
+        shipment = sales_order_service.create_shipment_for_remaining(db, so, shipment_number=body.shipment_number, actor_user_id=current_user.user_id)
+    except sales_order_service.SalesOrderError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    db.commit()
+    return schemas.SalesOrderShipmentOut(id=shipment.id, shipment_number=shipment.shipment_number, container_number=shipment.container_number)
+
+
+@router.post("/{shipment_id}/sales-orders", response_model=schemas.SalesOrderAddOut)
+def add_sales_order(shipment_id: uuid.UUID, body: schemas.SalesOrderAddIn, db: Session = Depends(get_db), _perm=Depends(require("edit"))):
+    shipment = _get_shipment(db, shipment_id)
+    so = _get_sales_order(db, body.sales_order_id)
+    try:
+        result = sales_order_service.add_sales_order_to_shipment(db, shipment, so)
+    except sales_order_service.SalesOrderError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    db.commit()
+    return schemas.SalesOrderAddOut(**result)
+
+
+@router.delete("/{shipment_id}/sales-orders/{sales_order_id}", status_code=204)
+def remove_sales_order(shipment_id: uuid.UUID, sales_order_id: uuid.UUID, db: Session = Depends(get_db), _perm=Depends(require("edit"))):
+    shipment = _get_shipment(db, shipment_id)
+    so = _get_sales_order(db, sales_order_id)
+    try:
+        sales_order_service.remove_sales_order_from_shipment(db, shipment, so)
+    except sales_order_service.SalesOrderError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    db.commit()
 
 
 @router.put("/{shipment_id}/packing-list", status_code=204)

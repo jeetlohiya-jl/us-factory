@@ -1654,6 +1654,11 @@ export interface GoodsOutwardLineItem {
   pallets_required: number;
   /** Trays ordered on the Zoho sales order for this SKU (reference only). */
   po_trays: number | null;
+  /** migration 0141: the sales order this line fills and how many trays of it ship on this record. */
+  sales_order_id: string | null;
+  ship_trays: number | null;
+  sales_order_number: string | null;
+  sales_order_customer_po: string | null;
   pcs: number | null;
   pcs_per_sleeve: string | null;
   production_runs: LinkedProductionRun[];
@@ -1667,6 +1672,19 @@ export interface GoodsOutwardLineItem {
 }
 
 /** Goods Outward status (migration 0130): the first three follow the pallet scans, the last two are set by hand. */
+export interface SalesOrderSummary {
+  id: string;
+  sales_order_number: string;
+  customer: string;
+  customer_po: string | null;
+  po_date: string | null;
+  ordered_trays: number;
+  on_shipments_trays: number;
+  remaining_trays: number;
+  shipment_count: number;
+  shipment_numbers: string | null;
+}
+
 export type GoodsOutwardStatus = "pending" | "pickup_in_process" | "pickup_complete" | "out_for_delivery" | "delivered";
 
 export interface GoodsOutwardListItem {
@@ -1679,6 +1697,8 @@ export interface GoodsOutwardListItem {
   sales_order_number: string | null;
   po_trays: number | null;
   sku_summary: string;
+  /** Distinct sales orders on this record's lines (a record can carry several). */
+  sales_order_numbers: string[];
   pallets_required_total: number;
   pallets_picked_total: number;
   status: "pending" | "partial" | "complete";

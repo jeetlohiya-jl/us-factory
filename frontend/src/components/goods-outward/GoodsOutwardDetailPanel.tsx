@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { GoodsOutwardDetail, GoodsOutwardScannedPallet, OviDetail } from "@/lib/types";
 import CameraQrScanner from "@/components/storage/CameraQrScanner";
+import SalesOrdersCard from "@/components/goods-outward/SalesOrdersCard";
 import PackingListPanel from "@/components/goods-outward/PackingListPanel";
 import GoodsOutwardStatusBadge, { GO_STATUS_LABEL, GoodsOutwardStatusSelect, goManualNext } from "@/components/goods-outward/GoodsOutwardStatusBadge";
 import OviPanel from "@/components/outward-vehicle-inspection/OviPanel";
@@ -115,6 +116,8 @@ export default function GoodsOutwardDetailPanel({
   const autoFlow = useRef(false);
 
   const allComplete = record.status === "complete";
+  const hasSo = record.line_items.some((li) => !!li.sales_order_id);
+  const multiSo = new Set(record.line_items.map((li) => li.sales_order_id).filter(Boolean)).size > 1;
 
   async function openOvi() {
     if (!record.outward_inspection) return;
@@ -267,10 +270,19 @@ export default function GoodsOutwardDetailPanel({
             <div className="detail-grid">
               <Kv label={T.shipmentNumber} value={<span className="mono">{record.shipment_number}</span>} />
               <Kv label="Customer / Recipient" value={record.customer} />
-              {(record.customer_po || record.sales_order_number) && (
-                <Kv label="Customer PO" value={<span className="mono">{record.customer_po || "—"}</span>} />
+              {multiSo ? (
+                <>
+                  <Kv label="Customer POs" value={<span className="mono">{Array.from(new Set(record.line_items.filter((li) => li.sales_order_id).map((li) => li.sales_order_customer_po || li.sales_order_number))).join(", ")}</span>} />
+                  <Kv label="Sales Orders" value={<span className="mono">{Array.from(new Set(record.line_items.map((li) => li.sales_order_number).filter(Boolean))).join(", ")}</span>} />
+                </>
+              ) : (
+                <>
+                  {(record.customer_po || record.sales_order_number) && (
+                    <Kv label="Customer PO" value={<span className="mono">{record.customer_po || "—"}</span>} />
+                  )}
+                  {record.sales_order_number && <Kv label="Sales Order" value={<span className="mono">{record.sales_order_number}</span>} />}
+                </>
               )}
-              {record.sales_order_number && <Kv label="Sales Order" value={<span className="mono">{record.sales_order_number}</span>} />}
               {record.po_trays != null && <Kv label="Trays on PO (reference)" value={record.po_trays.toLocaleString()} />}
               <Kv label="Date" value={new Date(record.created_at).toLocaleDateString()} />
               <Kv
@@ -290,12 +302,14 @@ export default function GoodsOutwardDetailPanel({
             </div>
           </div>
 
+          <SalesOrdersCard record={record} canEdit={!!canEdit} onChanged={() => { void refresh(); onChanged(); }} />
+
           <div className="detail-card">
             <h3>Line Items — Required / Picked / Remaining</h3>
             <table className="qc-obs-table">
               <thead>
                 <tr>
-                  <th>{T.sku}</th><th style={{ width: 90 }}>Required</th>
+                  <th>{T.sku}</th>{hasSo && <th>Sales Order</th>}<th style={{ width: 90 }}>Required</th>
                   <th style={{ width: 80 }}>Picked</th><th style={{ width: 90 }}>Remaining</th>
                   <th>Trays</th>{record.po_trays != null && <th>Trays on PO</th>}{!isFactory && <th>Trays per Sleeve</th>}<th style={{ width: 100 }}>Status</th>
                 </tr>
@@ -304,6 +318,7 @@ export default function GoodsOutwardDetailPanel({
                 {record.line_items.map((li) => (
                   <tr key={li.id}>
                     <td className="mono">{li.sku_code || "—"}</td>
+                    {hasSo && <td className="mono">{li.sales_order_number || "—"}</td>}
                     <td>{li.pallets_required}</td>
                     <td>{li.picks.length}</td>
                     <td>{Math.max(li.pallets_required - li.picks.length, 0)}</td>
@@ -425,6 +440,7 @@ export default function GoodsOutwardDetailPanel({
         <PackingListPanel
           shipmentId={record.id}
           shipmentNumber={record.shipment_number}
+          multiSalesOrder={multiSo}
           onClose={() => setPackingListOpen(false)}
         />
       )}

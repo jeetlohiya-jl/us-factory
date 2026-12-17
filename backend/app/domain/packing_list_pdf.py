@@ -76,8 +76,23 @@ W = R - L
 
 GOODS_COLS = [L, 99.33, 352.81, 392.15, 429.29, 494.85, R]   # SKU | Description | UOM | Qty | Trays/Combo | Total Trays
 GOODS_HEADERS = ["SKU No.", "Description of Goods", "UOM", "Qty", "Trays / Combo", "Total Trays"]
+# When the packing list covers several sales orders, each row also says which PO it belongs to (a "PO No." column after SKU No.).
+_COLS_SINGLE = list(GOODS_COLS)
+_COLS_MULTI = [L, 90.0, 146.0, 332.0, 370.0, 410.0, 478.0, R]
+_HDRS_MULTI = ["SKU No.", "PO No.", "Description of Goods", "UOM", "Qty", "Trays / Combo", "Total Trays"]
+_D = 1            # index of the description column
 ROW_H, TOTAL_H, COL_HDR_H, BAR_H = 31.6, 24.0, 17.6, 17.57
 DESC_W = GOODS_COLS[2] - GOODS_COLS[1] - 8.0
+_MULTI = False
+
+
+def _set_layout(multi: bool) -> None:
+    global GOODS_COLS, GOODS_HEADERS, DESC_W, _D, _MULTI
+    _MULTI = multi
+    GOODS_COLS = list(_COLS_MULTI if multi else _COLS_SINGLE)
+    GOODS_HEADERS = list(_HDRS_MULTI if multi else ["SKU No.", "Description of Goods", "UOM", "Qty", "Trays / Combo", "Total Trays"])
+    _D = 2 if multi else 1
+    DESC_W = GOODS_COLS[_D + 1] - GOODS_COLS[_D] - 8.0
 GOODS_BOTTOM_FINAL = 696.0         # the Total row must end above the sign-off block
 GOODS_BOTTOM_MID = 764.0           # rows on a page that is followed by another goods page
 PALLETS_PER_COL, PALLETS_PER_PAGE = 26, 52
@@ -90,6 +105,7 @@ class PackingListRow:
     description: str
     detail: str = ""                        # small grey line under the description (case size / trays per sleeve ...)
     uom: str | None = None
+    po_ref: str = ""                        # the customer PO of the sales order this line belongs to (shown when several POs)
     qty: Decimal | None = None              # Total Combo
     trays_per_combo: Decimal | None = None
 
@@ -232,7 +248,13 @@ def _draw_panel(c, data: PackingListData, blocks, panel_h: float):
     x1, x2 = L + 6, 324.65
 
     def label(x, base, s): _txt(c, x, base, s, f["mono_med"], 6.0, MUTED)
-    def value(x, base, s, mono=False): _txt(c, x, base, s, f["mono_med"] if mono else f["med"], 8.5, INK)
+    def value(x, base, s, mono=False):
+        font, size, room = (f["mono_med"] if mono else f["med"]), 8.5, R - 6 - x
+        while size > 6.3 and pdfmetrics.stringWidth(s, font, size) > room:      # a list of several POs: shrink a little, then cut
+            size -= 0.3
+        while len(s) > 4 and pdfmetrics.stringWidth(s, font, size) > room:
+            s = s[:-2].rstrip(", ") + "…"
+        _txt(c, x, base, s, font, size, INK)
 
     y = 157.62
     for i, (title, vals) in enumerate(blocks):
@@ -268,7 +290,7 @@ def _draw_goods_header(c, bar_top: float, continued: bool):
     _txt(c, L + 6, bar_top + 11.49, "GOODS DETAILS" + ("  (CONTINUED)" if continued else ""), f["semi"], 7.2, WHITE)
     hdr_top = bar_top + BAR_H
     _rect(c, L, hdr_top, W, COL_HDR_H, fill=GREEN)
-    ctr = [(GOODS_COLS[i] + GOODS_COLS[i + 1]) / 2 for i in range(6)]
+    ctr = [(GOODS_COLS[i] + GOODS_COLS[i + 1]) / 2 for i in range(len(GOODS_COLS) - 1)]
     for cx, h in zip(ctr, GOODS_HEADERS):
         _txt(c, cx, hdr_top + 11.40, h, f["semi"], 6.4, WHITE, "c")
     return hdr_top, hdr_top + COL_HDR_H
@@ -276,32 +298,37 @@ def _draw_goods_header(c, bar_top: float, continued: bool):
 
 def _draw_row(c, row: PackingListRow, desc, detail, rt, rh):
     f = _fonts()
-    ctr = [(GOODS_COLS[i] + GOODS_COLS[i + 1]) / 2 for i in range(6)]
+    ctr = [(GOODS_COLS[i] + GOODS_COLS[i + 1]) / 2 for i in range(len(GOODS_COLS) - 1)]
     mid = (rh - ROW_H) / 2
     _txt(c, ctr[0], rt + 18.50 + mid, row.sku_no or "—", f["mono_med"], 7.2, INK, "c")
+    if _MULTI:
+        po_lines = _wrap(row.po_ref or "—", f["reg"], 6.8, GOODS_COLS[2] - GOODS_COLS[1] - 6.0)[:3]
+        for i, s in enumerate(po_lines):
+            _txt(c, ctr[1], rt + 13.40 + 8.0 * i, s, f["med"], 6.8, INK, "c")
     for i, s in enumerate(desc):
-        _txt(c, GOODS_COLS[1] + 4.0, rt + 13.40 + 8.6 * i, s, f["reg"], 7.4, INK)
+        _txt(c, GOODS_COLS[_D] + 4.0, rt + 13.40 + 8.6 * i, s, f["reg"], 7.4, INK)
     for i, s in enumerate(detail):
-        _txt(c, GOODS_COLS[1] + 4.0, rt + 13.40 + 8.6 * (len(desc) - 1) + 10.6 + 8.0 * i, s, f["reg"], 6.8, MUTED)
+        _txt(c, GOODS_COLS[_D] + 4.0, rt + 13.40 + 8.6 * (len(desc) - 1) + 10.6 + 8.0 * i, s, f["reg"], 6.8, MUTED)
     cells = [row.uom or "—", _fmt(row.qty), _fmt(row.trays_per_combo), _fmt(row.total_trays)]
-    for cx, s in zip(ctr[2:], cells):
+    for cx, s in zip(ctr[_D + 1:], cells):
         _txt(c, cx, rt + 18.85 + mid, s, f["med"], 7.8, INK, "c")
     _line(c, L, R, rt + rh, rt + rh, LINE, 0.4)
-    for vx in GOODS_COLS[1:6]:
+    for vx in GOODS_COLS[1:-1]:
         _line(c, vx, vx, rt, rt + rh, LINE, 0.4)
 
 
 def _draw_total(c, tot_top, qty_sum: Decimal, trays_sum: Decimal):
     f = _fonts()
-    ctr = [(GOODS_COLS[i] + GOODS_COLS[i + 1]) / 2 for i in range(6)]
+    ctr = [(GOODS_COLS[i] + GOODS_COLS[i + 1]) / 2 for i in range(len(GOODS_COLS) - 1)]
+    q = _D + 2
     _rect(c, L, tot_top, W, TOTAL_H, fill=YELLOW)
-    for vx in GOODS_COLS[3:6]:
+    for vx in GOODS_COLS[q:-1]:
         _line(c, vx, vx, tot_top, tot_top + TOTAL_H, LINE, 0.4)
     _line(c, L, R, tot_top, tot_top, GREEN, 0.8)
     base = tot_top + 15.05
-    _txt(c, GOODS_COLS[3] - 4.0, base, "Total", f["bold"], 7.8, GREEN, "r")
-    _txt(c, ctr[3], base, _fmt_total(qty_sum), f["bold"], 7.8, GREEN, "c")
-    _txt(c, ctr[5], base, _fmt_total(trays_sum), f["bold"], 7.8, GREEN, "c")
+    _txt(c, GOODS_COLS[q] - 4.0, base, "Total", f["bold"], 7.8, GREEN, "r")
+    _txt(c, ctr[q], base, _fmt_total(qty_sum), f["bold"], 7.8, GREEN, "c")
+    _txt(c, ctr[q + 2], base, _fmt_total(trays_sum), f["bold"], 7.8, GREEN, "c")
 
 
 def _draw_signoff(c):
@@ -378,6 +405,7 @@ def _draw_pallet_page(c, data: PackingListData, chunk, start_no: int, page_index
 # ---- entry point -----------------------------------------------------------------------------------------------------
 def render_packing_list(data: PackingListData) -> bytes:
     f = _fonts()
+    _set_layout(len({r.po_ref for r in data.rows if r.po_ref}) > 1)
     blocks, panel_h = _panel_lines(data)
     delta = panel_h - 143.0                              # the panel grew / shrank vs. the reference
     first_top = 341.80 + delta                           # first goods row on page 1
