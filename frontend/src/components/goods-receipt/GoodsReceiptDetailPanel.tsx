@@ -64,7 +64,14 @@ export const isTray = (e: GoodsReceiptEntry) => needsStage(e) || TRAY_FAMILY_QC_
 // row whose shipment number is one of these auto-generated placeholders
 // (created by zoho_upsert_purchase_order when Zoho sends no "Container:")
 // skips the inspection entirely -- see GrQuickInwardForm.tsx.
-export const isAutoShipment = (e: GoodsReceiptEntry) => (e.shipment_number || "").startsWith("AUTO-");
+// Factory (migration 0140): a line with no Container gets <PREFIX>#### by material (PAD0001, CFB0001 ...) instead of AUTO-####.
+// Keep this list in step with shipment_number_prefixes (the database function shipment_number_is_auto uses the same rule).
+const AUTO_SHIPMENT_PREFIXES = ["CFB", "FILM", "PAD", "PSTRAPS", "POLY", "SWRAP", "CP", "PLT", "GLUE", "BM", "APR", "FM", "HN", "HG", "SC", "MISC"];
+const AUTO_SHIPMENT_RE = new RegExp(`^(${AUTO_SHIPMENT_PREFIXES.join("|")})\\d{4,}$`);
+export const isAutoShipment = (e: GoodsReceiptEntry) => {
+  const sn = e.shipment_number || "";
+  return sn.startsWith("AUTO-") || AUTO_SHIPMENT_RE.test(sn);
+};
 
 // 2026-09-30 -- Polybag/Soaker Pad/CFB entries need a COA (PDF, Word doc, or
 // image) uploaded before their QR codes can be generated, independent of
