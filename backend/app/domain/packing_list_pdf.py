@@ -38,8 +38,10 @@ _FONT_FILES = {
     "semi": ("Inter-SemiBold", "Helvetica-Bold"),
     "bold": ("Inter-Bold", "Helvetica-Bold"),
     "serif": ("Fraunces-Bold", "Times-Bold"),
-    "mono": ("JetBrainsMono-Regular", "Courier"),
-    "mono_med": ("JetBrainsMono-Medium", "Courier-Bold"),
+    # 2026-12-17 -- one text family on the whole document: the former monospace roles (labels, numbers, SKU / batch / pallet
+    # numbers, footer) now use Inter too. Only the two display headings ("Packing List", "Pallets") stay in Fraunces.
+    "mono": ("Inter-Regular", "Helvetica"),
+    "mono_med": ("Inter-Medium", "Helvetica"),
 }
 _FONT: dict[str, str] = {}
 
@@ -106,6 +108,7 @@ class PackingListData:
     ship_to_lines: list[str] = field(default_factory=list)   # a line starting with "ATTN" is set in the small grey style
     po_number: str = ""
     po_date: str = ""                       # already formatted, e.g. "4 Dec 2026"
+    ship_date: str = ""                     # the date the packing list is generated (Ship Date), formatted like po_date
     trailer: str = ""
     rows: list[PackingListRow] = field(default_factory=list)
     pallets: list[tuple[str, str]] = field(default_factory=list)   # (batch number, pallet number) in pick order
@@ -215,7 +218,7 @@ def _panel_lines(data: PackingListData):
         if i < len(blocks) - 1:
             y += 15.0
     left_need = y + 10.0
-    right_need = (247.62 - 146.62) + 10.0     # four fixed fields
+    right_need = (273.62 - 146.62) + 10.0     # five fixed fields
     return blocks, max(left_need, right_need, 143.0 if left_need >= 143.0 else 0.0)
 
 
@@ -241,9 +244,10 @@ def _draw_panel(c, data: PackingListData, blocks, panel_h: float):
                 value(x1, y + 11.5 * k, s)
         y += 11.5 * len(vals) + 15.0
     label(x2, 157.62, "PACKING LIST NO.");   value(x2, 169.12, data.reference, True)
-    label(x2, 183.62, "PO NUMBER");          value(x2, 195.12, data.po_number or "—", True)
-    label(x2, 209.62, "PO DATE");            value(x2, 221.12, data.po_date or "—")
-    label(x2, 236.12, "TRAILER / TRUCK NO."); value(x2, 247.62, data.trailer or "—")
+    label(x2, 183.62, "SHIP DATE");          value(x2, 195.12, data.ship_date or "—")
+    label(x2, 209.62, "PO NUMBER");          value(x2, 221.12, data.po_number or "—", True)
+    label(x2, 236.12, "PO DATE");            value(x2, 247.62, data.po_date or "—")
+    label(x2, 262.12, "TRAILER / TRUCK NO."); value(x2, 273.62, data.trailer or "—")
 
 
 # ---- goods table -----------------------------------------------------------------------------------------------------

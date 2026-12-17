@@ -183,6 +183,11 @@ export default function PackingListPanel({
                     <label>Address</label>
                     <div className="readonly-val">{data.customer_address || "— set on the Customers admin screen —"}</div>
                   </div>
+                  <div className="field">
+                    <label>Ship Date</label>
+                    <div className="readonly-val">{new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "America/New_York" })}</div>
+                    <div className="hint-text">Printed automatically — the date the packing list is generated.</div>
+                  </div>
                   <div className="field" style={{ gridColumn: "1 / -1" }}>
                     <label>Ship To</label>
                     <textarea rows={3} value={shipTo} onChange={(e) => setShipTo(e.target.value)} placeholder="Ship-to address" />

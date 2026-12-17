@@ -23,6 +23,8 @@ import io
 import os
 import re
 import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import bindparam, text
@@ -160,11 +162,44 @@ def _picked_pallet_rows(db: Session, shipment: models.CustomerShipment) -> list[
     return rows
 
 
+_KEEP_UPPER = {"LLC", "INC", "LP", "LLP", "USA", "US", "PO", "NW", "NE", "SW", "SE", "II", "III", "IV", "HWY"}
+_CITY_STATE_ZIP = re.compile(r"^(.*?[A-Za-z.])[ ,]+([A-Za-z]{2})[ ,]+(\d{5}(?:-\d{4})?)$")
+
+
+def _tidy_word(w: str) -> str:
+    core = w.strip(".,")
+    if core.upper() in _KEEP_UPPER:
+        return w.upper() if core.upper() != "HWY" else w.title()
+    return w[:1].upper() + w[1:].lower() if w.isupper() or w.islower() else w
+
+
+def _tidy_line(ln: str) -> str:
+    """One address line, made uniform: single spaces, no stray trailing comma, ALL-CAPS / all-lower text turned into Title
+    Case (LLC / INC / PO / USA ... kept upper), and "City, ST 12345" always written with the comma and the state upper."""
+    ln = re.sub(r"\s+", " ", ln).strip().strip(",").strip()
+    ln = re.sub(r"(?i)\b(P\.?\s?O\.?\s+BOX\s+\d+)\s+(?=[A-Za-z])", r"\1, ", ln)       # "PO Box 558 Baldwin" -> "PO Box 558, Baldwin"
+    if not ln or ln.upper().startswith("ATTN"):
+        return ln
+    m = _CITY_STATE_ZIP.match(ln)
+    if m:
+        city, state, zip_ = m.groups()
+        city = city.rstrip(", ")
+        if city.isupper() or city.islower():
+            city = " ".join(_tidy_word(w) for w in city.split(" "))
+        return f"{city}, {state.upper()} {zip_}"
+    if ln.isupper() or ln.islower():
+        ln = " ".join(_tidy_word(w) for w in ln.split(" "))
+    return ln
+
+
 def _lines(text_value: str | None) -> list[str]:
-    """A stored multi-line address as its non-empty lines (kept exactly as entered)."""
+    """A stored multi-line address as its non-empty lines, tidied so every address on the packing list reads the same way
+    (spacing, capitalisation, commas -- see _tidy_line)."""
     if not text_value:
         return []
-    return [ln.strip() for ln in text_value.replace("\r\n", "\n").split("\n") if ln.strip()]
+    # an address typed on one line ("NAME PO BOX 558 CITY, GA 30511"): start the PO Box on its own line
+    raw = re.sub(r"(?<=\S)\s+(P\.?\s?O\.?\s+BOX\b)", r"\n\1", text_value, flags=re.I)
+    return [_tidy_line(ln) for ln in raw.replace("\r\n", "\n").split("\n") if ln.strip()]
 
 
 def _fmt_int(v: Decimal | None) -> str:
@@ -219,13 +254,16 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         ))
 
     po_date = f"{shipment.po_date.day} {shipment.po_date:%b %Y}" if shipment.po_date else ""
+    today = datetime.now(ZoneInfo("America/New_York")).date()     # Ship Date = the day the packing list is generated
+    ship_date = f"{today.day} {today:%b %Y}"
     data = packing_list_pdf.PackingListData(
         reference=shipment.shipment_number,
-        consignee=shipment.customer or "",
+        consignee=_tidy_line(shipment.customer or ""),
         address_lines=_lines(consignee_address),
         ship_to_lines=_lines(ship_to),
         po_number=shipment.po_number or "",
         po_date=po_date,
+        ship_date=ship_date,
         trailer=shipment.trailer_number or "",
         rows=rows,
         pallets=_picked_pallet_rows(db, shipment),
