@@ -61,6 +61,7 @@ export default function NewCustomerShipmentPanel({
   const recordName = isFactory || asGoodsOutward ? `${MODULE_NAMES.goods_outward} Record` : MODULE_NAMES.customer_shipment;
   const [customer, setCustomer] = useState(editTarget?.customer || "");
   const [shipmentNumber, setShipmentNumber] = useState(editTarget?.shipment_number || "");
+  const [customerPo, setCustomerPo] = useState(editTarget?.customer_po || "");
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState("");
@@ -118,10 +119,6 @@ export default function NewCustomerShipmentPanel({
       setError("Customer / Recipient is required.");
       return;
     }
-    if (!shipmentNumber.trim()) {
-      setError("Shipment Number is required.");
-      return;
-    }
     if (validItems.length === 0) {
       setError("At least one line item with a SKU, Version and Quantity is required.");
       return;
@@ -145,7 +142,8 @@ export default function NewCustomerShipmentPanel({
       if (isEdit && editTarget) {
         await api.updateCustomerShipment(editTarget.id, {
           customer: customer.trim(),
-          shipment_number: shipmentNumber.trim(),
+          shipment_number: shipmentNumber.trim() || null,
+          customer_po: customerPo.trim() || null,
           line_items: validItems.map((li) => ({
             id: li.id || null,
             sku_code_id: li.sku_code_id as string,
@@ -159,7 +157,8 @@ export default function NewCustomerShipmentPanel({
       } else {
         await api.createCustomerShipment({
           customer: customer.trim(),
-          shipment_number: shipmentNumber.trim(),
+          shipment_number: shipmentNumber.trim() || null,
+          customer_po: customerPo.trim() || null,
           line_items: validItems.map((li) => ({
             sku_code_id: li.sku_code_id as string,
             sku_version_id: li.sku_version_id as string,
@@ -224,6 +223,12 @@ export default function NewCustomerShipmentPanel({
                 Receipt) -- Falcon's are its own auto-numbered format.
                 Same field, product-appropriate example only. */}
             <input type="text" placeholder={isFactory ? "e.g. A1" : "e.g. US-SHP-2609-0001"} value={shipmentNumber} onChange={(e) => setShipmentNumber(e.target.value)} />
+            <div className="hint-text" style={{ margin: "4px 0 0" }}>Optional. Left blank, the Container Number is used.</div>
+          </div>
+          <div className="field">
+            <label>PO No.</label>
+            <input type="text" placeholder="Customer PO number" value={customerPo} onChange={(e) => setCustomerPo(e.target.value)} />
+            <div className="hint-text" style={{ margin: "4px 0 0" }}>Optional. Printed on the packing list.</div>
           </div>
         </div>
         <div className="section-label" style={{ marginTop: 0 }}>Line Items</div>

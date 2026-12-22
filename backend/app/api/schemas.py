@@ -981,7 +981,10 @@ class CustomerShipmentCreateIn(BaseModel):
     # User-entered, not system-generated (see customer_shipment_service.
     # create_customer_shipment's docstring) -- Container Number is still
     # allocated automatically.
-    shipment_number: str
+    # Optional: left blank, the record's Container Number is used as its Shipment / Packing List number.
+    shipment_number: Optional[str] = None
+    # The customer's PO, typed by hand (also printed as PO No. on the packing list).
+    customer_po: Optional[str] = None
     line_items: list[CustomerShipmentLineItemIn] = []
 
 
@@ -1029,7 +1032,8 @@ class CustomerShipmentLineItemUpdateIn(BaseModel):
 
 class CustomerShipmentUpdateIn(BaseModel):
     customer: str
-    shipment_number: str
+    shipment_number: Optional[str] = None     # blank = keep the current number
+    customer_po: Optional[str] = None
     line_items: list[CustomerShipmentLineItemUpdateIn] = []
 
 

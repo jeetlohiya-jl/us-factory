@@ -153,6 +153,7 @@ def create_customer_shipment(
     shipment_number: str,
     line_items: list[dict],
     actor_user_id=None,
+    customer_po: str | None = None,
 ) -> models.CustomerShipment:
     """
     One atomic transaction: allocates the Container Number, creates the
@@ -177,8 +178,10 @@ def create_customer_shipment(
     in this codebase.
     """
     container_number = next_container_number(db)
+    shipment_number = (shipment_number or "").strip() or container_number   # blank: the Container Number doubles as the number
 
     shipment = models.CustomerShipment(
+        customer_po=customer_po, po_number=customer_po,
         shipment_number=shipment_number,
         container_number=container_number,
         customer=customer,
@@ -296,6 +299,7 @@ def update_customer_shipment(
     customer: str,
     shipment_number: str,
     line_items: list[dict],
+    customer_po: str | None = None,
 ) -> models.CustomerShipment:
     """
     The one atomic edit transaction for an already-created Customer
@@ -367,6 +371,9 @@ def update_customer_shipment(
     # ShipmentPickingRequest (new ones get these values at creation below).
     shipment.customer = customer
     shipment.shipment_number = shipment_number
+    if customer_po:                                  # typed by hand; blank leaves what is there
+        shipment.customer_po = customer_po
+        shipment.po_number = customer_po
 
     sku_code_ids = {li["sku_code_id"] for li in line_items if li.get("sku_code_id")}
     sku_version_ids = {li["sku_version_id"] for li in line_items if li.get("sku_version_id")}

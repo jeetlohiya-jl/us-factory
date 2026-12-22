@@ -267,7 +267,7 @@ def generate_packing_list_pdf(db: Session, shipment: models.CustomerShipment) ->
         ))
 
     po_date = f"{shipment.po_date.day} {shipment.po_date:%b %Y}" if shipment.po_date else ""
-    po_number = shipment.po_number or ""
+    po_number = shipment.po_number or shipment.customer_po or ""
     if multi_so:
         so_list = sorted(orders.values(), key=lambda o: o.sales_order_number)
         po_number = ", ".join(dict.fromkeys((o.customer_po or o.sales_order_number) for o in so_list))

@@ -1552,7 +1552,8 @@ export interface CustomerShipmentLineItemDraft {
 
 export interface CustomerShipmentCreatePayload {
   customer: string;
-  shipment_number: string; // user-entered, not system-generated
+  shipment_number?: string | null; // optional: blank = the Container Number
+  customer_po?: string | null;
   line_items: {
     sku_code_id: string; sku_version_id: string; pallets_required: number;
     pcs?: number | null; pcs_per_sleeve?: string | null; production_run_ids?: string[];
@@ -1565,7 +1566,8 @@ export interface CustomerShipmentCreatePayload {
 // optional `id` (see CustomerShipmentLineItemDraft's docstring).
 export interface CustomerShipmentUpdatePayload {
   customer: string;
-  shipment_number: string;
+  shipment_number?: string | null;
+  customer_po?: string | null;
   line_items: {
     id?: string | null;
     sku_code_id: string;
