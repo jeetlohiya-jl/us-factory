@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import jsQR from "jsqr";
 
 /**
  * Live camera QR scanning — a third input method alongside a USB/Bluetooth
@@ -60,12 +59,22 @@ export default function CameraQrScanner({
       }
     }
 
-    // The phone's own QR detector (Chrome / Android, recent Safari) is far faster and reads dense codes better than the JS
-    // decoder, so it is used when present; jsQR on a down-scaled, throttled frame is the fallback.
+    // Decoders, best first: the phone's own detector (Chrome / Android) when present, then ZXing (C++ compiled to WebAssembly,
+    // served from /zxing_reader.wasm -- no CDN). The old jsQR decoder is gone: on photos of our own printed labels it read
+    // 0 of 7 where ZXing read 7 of 7, even with the label filling the frame.
     type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
     const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
     const detector: Detector | null = BD ? new BD({ formats: ["qr_code"] }) : null;
     const MAX_W = 960;
+    type Zx = typeof import("zxing-wasm/reader");
+    let zx: Zx | null = null;
+    async function loadZx(): Promise<Zx> {
+      if (zx) return zx;
+      const m = await import("zxing-wasm/reader");
+      m.setZXingModuleOverrides({ locateFile: (path: string, prefix: string) => (path.endsWith(".wasm") ? "/zxing_reader.wasm" : prefix + path) });
+      zx = m;
+      return m;
+    }
 
     async function scanOnce(): Promise<string | null> {
       const video = videoRef.current;
@@ -75,8 +84,7 @@ export default function CameraQrScanner({
         try {
           const found = await detector.detect(video);
           if (found.length && found[0].rawValue) return found[0].rawValue;
-          return null;
-        } catch { /* fall through to jsQR */ }
+        } catch { /* use ZXing below */ }
       }
       const k = Math.min(1, MAX_W / video.videoWidth);
       canvas.width = Math.round(video.videoWidth * k);
@@ -85,8 +93,13 @@ export default function CameraQrScanner({
       if (!ctx) return null;
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: "dontInvert" });
-      return code && code.data ? code.data : null;
+      try {
+        const { readBarcodes } = await loadZx();
+        const res = await readBarcodes(frame, { formats: ["QRCode"], tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: 1 });
+        return res[0]?.text || null;
+      } catch {
+        return null;
+      }
     }
 
     async function scanLoop() {
@@ -97,7 +110,7 @@ export default function CameraQrScanner({
         onDetected(text);
         return; // stop the loop; parent unmounts this component on success
       }
-      timerRef.current = window.setTimeout(scanLoop, detector ? 40 : 90);
+      timerRef.current = window.setTimeout(scanLoop, 60);
     }
 
     start();
