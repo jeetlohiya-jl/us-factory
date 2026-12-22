@@ -119,12 +119,9 @@ def build_pallet_qr(pallet: models.Pallet) -> tuple[str, str, bytes]:
     concurrently, instead of one network round-trip at a time. Split out
     specifically to fix QR Generation being slow for a full batch (e.g.
     ~8s for 44 pallets when each upload ran back-to-back)."""
-    payload = json.dumps({
-        "t": "rm_pallet" if pallet.pallet_type == "rm" else "fg_pallet",
-        "id": pallet.display_id,
-        "shipment": pallet.shipment_number,
-        "sku": pallet.sku_code_snapshot,
-    })
+    # Just the pallet number. The old JSON payload (type, shipment, SKU as well) made a much denser code that is slow to
+    # scan on small labels; every scan path already resolves a bare display_id, and the database row holds the rest.
+    payload = pallet.display_id
     png = _make_qr_png(payload)
     path = f"qr/pallets/{pallet.id}.png"
     return path, payload, png

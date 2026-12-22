@@ -27,7 +27,7 @@ export default function CameraQrScanner({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -41,7 +41,8 @@ export default function CameraQrScanner({
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
+          // a sharp frame matters more than anything else for a dense code; ask for HD and continuous focus
+          video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 }, advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] },
         });
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -59,34 +60,50 @@ export default function CameraQrScanner({
       }
     }
 
-    function scanLoop() {
+    // The phone's own QR detector (Chrome / Android, recent Safari) is far faster and reads dense codes better than the JS
+    // decoder, so it is used when present; jsQR on a down-scaled, throttled frame is the fallback.
+    type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
+    const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
+    const detector: Detector | null = BD ? new BD({ formats: ["qr_code"] }) : null;
+    const MAX_W = 960;
+
+    async function scanOnce(): Promise<string | null> {
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      if (!video || !canvas || video.readyState !== video.HAVE_ENOUGH_DATA) {
-        rafRef.current = requestAnimationFrame(scanLoop);
-        return;
+      if (!video || !canvas || video.readyState !== video.HAVE_ENOUGH_DATA) return null;
+      if (detector) {
+        try {
+          const found = await detector.detect(video);
+          if (found.length && found[0].rawValue) return found[0].rawValue;
+          return null;
+        } catch { /* fall through to jsQR */ }
       }
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      const k = Math.min(1, MAX_W / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * k);
+      canvas.height = Math.round(video.videoHeight * k);
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) {
-        rafRef.current = requestAnimationFrame(scanLoop);
-        return;
-      }
+      if (!ctx) return null;
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: "attemptBoth" });
-      if (code && code.data) {
-        onDetected(code.data);
+      const code = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: "dontInvert" });
+      return code && code.data ? code.data : null;
+    }
+
+    async function scanLoop() {
+      if (cancelled) return;
+      const text = await scanOnce();
+      if (cancelled) return;
+      if (text) {
+        onDetected(text);
         return; // stop the loop; parent unmounts this component on success
       }
-      rafRef.current = requestAnimationFrame(scanLoop);
+      timerRef.current = window.setTimeout(scanLoop, detector ? 40 : 90);
     }
 
     start();
     return () => {
       cancelled = true;
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (timerRef.current) clearTimeout(timerRef.current);
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
