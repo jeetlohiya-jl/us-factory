@@ -1,4 +1,5 @@
 "use client";
+import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/useMe";
@@ -34,6 +35,7 @@ export default function GoodsReceiptPage() {
 
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  useCloseOnOutside(filtersOpen, setFiltersOpen);
   const [fStatus, setFStatus] = useState("");
   const [fDate, setFDate] = useState("");
   const [page, setPage] = useState(1);
@@ -140,7 +142,7 @@ export default function GoodsReceiptPage() {
         <div className="toolbar-left">
           <div className="search-box">
             <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M21 21l-4.3-4.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-            <input type="text" placeholder="Search PO number, vendor…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input type="text" placeholder="Search PO number, vendor, SKU…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           <div className="filter-pop-wrap">
             <button className={`filter-btn ${activeFilterCount ? "has-active" : ""}`} onClick={() => setFiltersOpen((v) => !v)}>

@@ -1,4 +1,5 @@
 "use client";
+import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
@@ -41,6 +42,7 @@ function OviPageContent() {
 
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  useCloseOnOutside(filtersOpen, setFiltersOpen);
   const [fDate, setFDate] = useState("");
   const [fStatus, setFStatus] = useState("");
   const [page, setPage] = useState(1);

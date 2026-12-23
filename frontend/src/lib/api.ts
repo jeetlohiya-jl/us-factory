@@ -2394,7 +2394,25 @@ function flattenGoodsReceipt(raw: Omit<GoodsReceiptDetail, "entries"> & { entrie
 async function listGoodsReceiptsSb(params: { search?: string; status?: string; date?: string; page?: number }) {
   const page = params.page && params.page > 0 ? params.page : 1;
   const base = supabase.from("goods_receipts").select(GR_LIST_SELECT, { count: "exact" });
-  const filtered = applyListFilters(base as unknown as PgQuery, params, ["po_number", "vendor_name"]);
+  // The search box also matches the SKU on a PO's lines: "7S", "8P", or the SKU code (CMP0007S).
+  let extraIds: string[] = [];
+  const term = (params.search || "").trim();
+  if (term) {
+    const like = ilikeTerm(term);
+    const [bySnap, bySku] = await Promise.all([
+      supabase.from("goods_receipt_entries").select("goods_receipt_id").ilike("sku_code_snapshot", like).limit(300),
+      supabase.from("goods_receipt_entries").select("goods_receipt_id,sku:sku_codes!inner(code,sku_code)")
+        .or(`code.ilike.${like},sku_code.ilike.${like}`, { referencedTable: "sku_codes" }).limit(300),
+    ]);
+    extraIds = Array.from(new Set([...(bySnap.data || []), ...(bySku.data || [])].map((r: { goods_receipt_id: string }) => r.goods_receipt_id))).slice(0, 200);
+  }
+  let filtered = applyListFilters(base as unknown as PgQuery, { ...params, search: undefined }, []);
+  if (term) {
+    const like = ilikeTerm(term);
+    const parts = [`po_number.ilike.${like}`, `vendor_name.ilike.${like}`];
+    if (extraIds.length) parts.push(`id.in.(${extraIds.join(",")})`);
+    filtered = filtered.or(parts.join(","));
+  }
   const { data, error, count } = await (filtered as unknown as typeof base)
     .order("created_at", { ascending: false })
     .range((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE - 1);

@@ -1,4 +1,5 @@
 "use client";
+import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/useMe";
@@ -33,6 +34,7 @@ export default function ShipmentPickingPage() {
 
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  useCloseOnOutside(filtersOpen, setFiltersOpen);
   const [fStatus, setFStatus] = useState("");
   const [page, setPage] = useState(1);
 

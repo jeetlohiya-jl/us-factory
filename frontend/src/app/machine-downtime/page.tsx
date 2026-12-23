@@ -1,4 +1,5 @@
 "use client";
+import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/useMe";
@@ -26,6 +27,7 @@ export default function MachineDowntimePage() {
 
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  useCloseOnOutside(filtersOpen, setFiltersOpen);
   const [fDate, setFDate] = useState("");
   const [fMachine, setFMachine] = useState("");
   const [fShift, setFShift] = useState("");
