@@ -14,3 +14,8 @@ export function unitLabel(u: string | null | undefined): string {
 export function kgPerBoxLabel(): string {
   return getCurrentProduct() === "factory" ? "Lb / Box" : "Kg / Box";
 }
+
+/** Inventory shows tray counts as Pcs (one tray = one piece), never "Trays". */
+export function invUnitLabel(u: string | null | undefined): string {
+  return u === "Trays" ? "Pcs" : unitLabel(u);
+}

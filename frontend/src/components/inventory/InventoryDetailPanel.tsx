@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { InventoryDetail, SkuCode, Vendor } from "@/lib/types";
 import { CATEGORY_LABELS } from "@/lib/terms";
-import { unitLabel, kgPerBoxLabel } from "@/lib/units";
+import { invUnitLabel as unitLabel, kgPerBoxLabel } from "@/lib/units";
 
 function Kv({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -192,32 +192,38 @@ export default function InventoryDetailPanel({
                 </div>
               </div>
             )}
+            {(() => {
+              // Only show a measure column when at least one source has it (soaker pads, glue, straps... have no
+              // trays / pallets / boxes), so the table is not a wall of dashes.
+              const has = (k: "trays_per_pallet" | "trays" | "pallets_in" | "boxes_per_pallet" | "boxes_in" | "kg_per_box") => item.sources.some((s) => s[k] != null);
+              const cols = [
+                { k: "trays_per_pallet" as const, h: "Pcs / Pallet" }, { k: "trays" as const, h: "Pcs" }, { k: "pallets_in" as const, h: "Pallets in" },
+                { k: "boxes_per_pallet" as const, h: "Boxes / Pallet" }, { k: "boxes_in" as const, h: "Boxes in" }, { k: "kg_per_box" as const, h: kgPerBoxLabel() },
+              ].filter((c) => has(c.k));
+              return (
             <table className="qc-obs-table">
               <thead>
-                <tr><th>Supplier</th><th>Country</th><th>Quantity</th><th>Trays / Pallet</th><th>Trays</th><th>Pallets in</th><th>Boxes / Pallet</th><th>Boxes in</th><th>{kgPerBoxLabel()}</th><th>PO / Shipment</th><th>Added</th></tr>
+                <tr><th>Supplier</th><th>Country</th><th>Quantity</th>{cols.map((c) => <th key={c.k}>{c.h}</th>)}<th>PO / Shipment</th><th>Added</th></tr>
               </thead>
               <tbody>
                 {item.sources.length === 0 ? (
-                  <tr className="empty-row"><td colSpan={11}>No sources recorded yet.</td></tr>
+                  <tr className="empty-row"><td colSpan={5 + cols.length}>No sources recorded yet.</td></tr>
                 ) : (
                   item.sources.map((s) => (
                     <tr key={s.id}>
-                      <td>{s.vendor_name || "—"}</td>
-                      <td className="mono">{s.supplier_country || "—"}</td>
+                      <td>{s.vendor_name || (s.is_manual ? "Manual entry" : "Not recorded")}</td>
+                      <td className="mono">{s.supplier_country || (s.is_manual ? "Manual entry" : "Not recorded")}</td>
                       <td>{s.quantity.toLocaleString()} {unitLabel(s.unit)}</td>
-                      <td>{s.trays_per_pallet != null ? s.trays_per_pallet.toLocaleString() : "—"}</td>
-                      <td>{s.trays != null ? s.trays.toLocaleString() : "—"}</td>
-                      <td>{s.pallets_in != null ? s.pallets_in.toLocaleString() : "—"}</td>
-                      <td>{s.boxes_per_pallet != null ? s.boxes_per_pallet.toLocaleString() : "—"}</td>
-                      <td>{s.boxes_in != null ? s.boxes_in.toLocaleString() : "—"}</td>
-                      <td>{s.kg_per_box != null ? s.kg_per_box.toLocaleString() : "—"}</td>
-                      <td className="mono">{s.po_number ? `${s.po_number} / ${s.shipment_number || "—"}` : s.is_manual ? "Manual" : "—"}</td>
+                      {cols.map((c) => <td key={c.k}>{s[c.k] != null ? Number(s[c.k]).toLocaleString() : ""}</td>)}
+                      <td className="mono">{s.po_number ? (s.shipment_number ? `${s.po_number} / ${s.shipment_number}` : s.po_number) : s.is_manual ? "Manual" : "Not recorded"}</td>
                       <td>{new Date(s.created_at).toLocaleDateString()}</td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
+              );
+            })()}
           </div>
 
           {error && <div className="error-banner">{error}</div>}

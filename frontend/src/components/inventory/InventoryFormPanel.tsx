@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { InventoryListItem, Vendor } from "@/lib/types";
-import { unitLabel } from "@/lib/units";
+import { invUnitLabel as unitLabel } from "@/lib/units";
 
 /**
  * "Add non PO items" -- stock arriving for a SKU that's already in Inventory with no PO behind it.

@@ -11,7 +11,7 @@ import InventoryFormPanel from "@/components/inventory/InventoryFormPanel";
 import InventoryUpdateStockPanel from "@/components/inventory/InventoryUpdateStockPanel";
 import Pagination from "@/components/Pagination";
 import { MODULE_NAMES } from "@/lib/terms";
-import { unitLabel } from "@/lib/units";
+import { invUnitLabel as unitLabel } from "@/lib/units";
 
 const MODULE = "inventory";
 
@@ -88,7 +88,7 @@ export default function InventoryPage() {
       <div className="page-head2">
         <div>
           <h1>{MODULE_NAMES.inventory}</h1>
-          <div className="desc">Raw-material stock on hand, clubbed by SKU across every supplier. Trays are counted in Pcs (number of trays). Grows automatically as Goods Receipt containers are inwarded; use Update Stock to enter the current count, or Add Non-PO Items for stock with no PO.</div>
+          <div className="desc">Raw-material stock on hand, clubbed by SKU across every supplier. Everything is counted in Pcs. Grows automatically as Goods Receipt containers are inwarded; use Update Stock to enter the current count, or Add Non-PO Items for stock with no PO.</div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button
@@ -117,11 +117,11 @@ export default function InventoryPage() {
         <div className="card card-flush" style={{ marginBottom: 16 }}>
           <h3 style={{ margin: "14px 16px 4px" }}>FG — Finished Goods</h3>
           <div className="hint-text" style={{ margin: "0 16px 8px" }}>
-            Produced from Shift Records. Pallets with Open PO = pallets that open Goods Outward records still need to pick for that SKU. Trays in Stock = FG pallets in storage plus Loose Trays (the leftover that did not fill a whole pallet, carried into the next Shift Record). Hold Trays are trays held back for quality and not yet released; they are not in stock.
+            Produced from Shift Records. Pallets with Open PO = pallets that open Goods Outward records still need to pick for that SKU. Pcs in Stock = FG pallets in storage plus Loose Pcs (the leftover that did not fill a whole pallet, carried into the next Shift Record). Hold Pcs are held back for quality and not yet released; they are not in stock.
           </div>
           {fgError && <div className="error-banner" style={{ margin: "0 16px 8px" }}>{fgError}</div>}
           <table className="data">
-            <thead><tr><th>SKU</th><th>SKU Code</th><th>Pallets in Stock</th><th>Pallets with Open PO</th><th>Trays in Stock</th><th>Loose Trays</th><th>Hold Trays</th><th>Last Produced</th></tr></thead>
+            <thead><tr><th>SKU</th><th>SKU Code</th><th>Pallets in Stock</th><th>Pallets with Open PO</th><th>Pcs in Stock</th><th>Loose Pcs</th><th>Hold Pcs</th><th>Last Produced</th></tr></thead>
             <tbody>
               {!fg || fg.length === 0 ? (
                 <tr className="empty-row"><td colSpan={8}>{fg ? "No finished goods yet." : "Loading…"}</td></tr>
@@ -130,7 +130,7 @@ export default function InventoryPage() {
                   <td>{r.sku}</td><td className="mono">{r.sku_code}</td>
                   <td>{r.pallets_in_stock.toLocaleString()}</td><td>{r.reserved.toLocaleString()}</td>
                   <td>{r.trays_in_stock.toLocaleString()}</td><td>{r.loose_trays.toLocaleString()}</td><td>{(r.hold_trays ?? 0).toLocaleString()}</td>
-                  <td>{r.last_produced ? new Date(r.last_produced + "T00:00:00").toLocaleDateString() : "—"}</td>
+                  <td>{r.last_produced ? new Date(r.last_produced + "T00:00:00").toLocaleDateString() : "Not produced yet"}</td>
                 </tr>
               ))}
             </tbody>
@@ -149,10 +149,10 @@ export default function InventoryPage() {
               items.map((it) => (
                 <tr key={it.id} style={{ cursor: "pointer" }} onClick={() => openInventoryItem(it.id)}>
                   <td>{it.sku}</td>
-                  <td className="mono">{it.sku_code || "—"}</td>
+                  <td className="mono">{it.sku_code}</td>
                   <td>{unitLabel(it.uom)}</td>
                   <td>{it.quantity.toLocaleString()}</td>
-                  <td>{it.updated_at ? new Date(it.updated_at).toLocaleDateString() : "—"}</td>
+                  <td>{it.updated_at ? new Date(it.updated_at).toLocaleDateString() : <span className="hint-text">No stock yet</span>}</td>
                 </tr>
               ))
             )}

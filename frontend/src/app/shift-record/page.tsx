@@ -109,14 +109,14 @@ export default function ShiftRecordPage() {
         <td className="mono">{r.display_id}{r.record_no != null && <div className="hint-text">Record {r.record_no} of this shift</div>}{!nested && <span className="badge individual">Individual</span>}</td>
         <td>{r.record_date}</td>
         <td>{r.shift}</td>
-        <td className="mono">{r.machine || "—"}</td>
-        <td>{r.shift_supervisor || "—"}</td>
-        <td>{r.materials || "—"}</td>
-        <td className="mono">{r.fg_sku_code || "—"}</td>
+        <td className="mono">{r.machine || "Not specified"}</td>
+        <td>{r.shift_supervisor || "Not specified"}</td>
+        <td>{r.materials || "None"}</td>
+        <td className="mono">{r.fg_sku_code || "None"}</td>
         <td>{r.trays_produced}</td>
-        <td>{r.fg_generated_at ? r.fg_pallets : "—"}</td>
-        <td>{r.fg_generated_at ? r.loose_trays : "—"}</td>
-        <td>{r.fg_generated_at ? <span className="badge approved">Generated</span> : r.trays_produced + r.cum_hold_fg_trays > 0 ? <span className="badge draft">Pending</span> : "—"}</td>
+        <td>{r.fg_generated_at ? r.fg_pallets : r.trays_produced > 0 ? "Pending" : 0}</td>
+        <td>{r.fg_generated_at ? r.loose_trays : r.trays_produced > 0 ? "Pending" : 0}</td>
+        <td>{r.fg_generated_at ? <span className="badge approved">Generated</span> : r.trays_produced + r.cum_hold_fg_trays > 0 ? <span className="badge draft">Pending</span> : "None"}</td>
         <td>{r.scrap_trays}</td>
         <td>{r.hold_trays}</td>
         <td>{r.recorded_by || "—"}<div className="hint-text">{new Date(r.recorded_at).toLocaleString()}</div></td>
@@ -166,7 +166,7 @@ export default function ShiftRecordPage() {
               const isOpen = !!ex && !ex.error;
               const matText = row.materials.map((m) => `${m.sku_code} ${m.quantity.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${m.unit}`).join(", ");
               const qr = g.records_qr_pending > 0 ? <span className="badge draft">{g.records_generated} of {g.records_generated + g.records_qr_pending} generated</span>
-                : g.records_generated > 0 ? <span className="badge approved">Generated</span> : "—";
+                : g.records_generated > 0 ? <span className="badge approved">Generated</span> : "None";
               return [
                 <tr key={row.key} className="sr-consolidated" style={{ cursor: "pointer" }} onClick={() => toggleGroup(row)}>
                   <td style={{ whiteSpace: "nowrap" }}>
@@ -176,13 +176,13 @@ export default function ShiftRecordPage() {
                   </td>
                   <td>{g.record_date}</td>
                   <td>{g.shift}</td>
-                  <td className="mono">{g.machines || "—"}</td>
-                  <td>{g.supervisors || "—"}</td>
-                  <td>{matText || "—"}</td>
-                  <td className="mono">{g.fg_sku_codes || "—"}</td>
+                  <td className="mono">{g.machines || "Not specified"}</td>
+                  <td>{g.supervisors || "Not specified"}</td>
+                  <td>{matText || "None"}</td>
+                  <td className="mono">{g.fg_sku_codes || "None"}</td>
                   <td>{g.trays_produced}</td>
-                  <td>{g.records_generated > 0 ? g.fg_pallets : "—"}</td>
-                  <td>{g.records_generated > 0 ? g.loose_trays : "—"}</td>
+                  <td>{g.records_generated > 0 ? g.fg_pallets : "Pending"}</td>
+                  <td>{g.records_generated > 0 ? g.loose_trays : "Pending"}</td>
                   <td>{qr}</td>
                   <td>{g.scrap_trays}</td>
                   <td>{g.hold_trays}</td>

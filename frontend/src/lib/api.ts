@@ -2326,7 +2326,7 @@ async function qcMetaSb(): Promise<QcMeta> {
 // so the hint keeps PostgREST from ever guessing).
 const GR_LIST_SELECT =
   "id,po_number,vendor_name,status,created_at,zoho_purchaseorder_id,zoho_cancelled," +
-  "entries:goods_receipt_entries(status,pallet_count,sku_code_snapshot,category)";
+  "entries:goods_receipt_entries(status,pallet_count,sku_code_snapshot,category,sku:sku_codes(category))";
 
 const GR_DETAIL_SELECT =
   "id,po_number,category,vendor_id,vendor_name,status,created_at,updated_at," +
@@ -2402,12 +2402,12 @@ async function listGoodsReceiptsSb(params: { search?: string; status?: string; d
   const rows = (data || []) as unknown as {
     id: string; po_number: string; vendor_name: string; status: GoodsReceiptListItem["status"]; created_at: string;
     zoho_purchaseorder_id: string | null; zoho_cancelled: boolean;
-    entries: { status: string; pallet_count: number | null; sku_code_snapshot: string | null; category: string | null }[];
+    entries: { status: string; pallet_count: number | null; sku_code_snapshot: string | null; category: string | null; sku: { category: string | null } | null }[];
   }[];
   const items: GoodsReceiptListItem[] = rows.map((r) => ({
     id: r.id, po_number: r.po_number, vendor_name: r.vendor_name,
     from_zoho: !!r.zoho_purchaseorder_id, zoho_cancelled: !!r.zoho_cancelled,
-    categories: Array.from(new Set(r.entries.map((e) => e.category).filter(Boolean))) as GoodsReceiptListItem["categories"], status: r.status, created_at: r.created_at,
+    categories: Array.from(new Set(r.entries.map((e) => e.category ?? e.sku?.category).filter(Boolean))) as GoodsReceiptListItem["categories"], status: r.status, created_at: r.created_at,
     container_count: r.entries.length,
     inwarded_count: r.entries.filter((e) => e.status === "inwarded").length,
     pallet_total: r.entries.reduce((n, e) => n + (e.status === "inwarded" ? e.pallet_count || 0 : 0), 0),

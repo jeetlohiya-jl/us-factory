@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { InventoryListItem } from "@/lib/types";
-import { unitLabel } from "@/lib/units";
+import { invUnitLabel as unitLabel } from "@/lib/units";
 
 /**
  * "Update Stock" -- enter the current stock for one or many SKUs at once (a stock count).

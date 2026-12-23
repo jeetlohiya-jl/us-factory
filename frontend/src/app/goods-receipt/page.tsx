@@ -5,14 +5,13 @@ import { useMe } from "@/lib/useMe";
 import { cachedList, invalidateListCache, listCacheKey } from "@/lib/listCache";
 import { useImmediateThenDebounced } from "@/lib/useImmediateThenDebounced";
 import type { GoodsReceiptDetail, GoodsReceiptListItem, SkuCode, Vendor } from "@/lib/types";
-import { INWARD_CATEGORY_LABELS } from "@/lib/types";
 import MoreMenu from "@/components/inward-vehicle-inspection/MoreMenu";
 import ConfirmDialog from "@/components/inward-vehicle-inspection/ConfirmDialog";
 import Pagination from "@/components/Pagination";
 import GoodsReceiptFormPanel from "@/components/goods-receipt/GoodsReceiptFormPanel";
 import GoodsReceiptDetailPanel from "@/components/goods-receipt/GoodsReceiptDetailPanel";
 import { GoodsReceiptStatusBadge } from "@/components/goods-receipt/GoodsReceiptStatusBadge";
-import { MODULE_NAMES } from "@/lib/terms";
+import { MODULE_NAMES, categoryLabel } from "@/lib/terms";
 
 const MODULE = "goods-receipt";
 const REFERENCE_STALE_MS = 5 * 60_000;
@@ -191,9 +190,9 @@ export default function GoodsReceiptPage() {
                     {r.from_zoho && <span className="badge draft" style={{ marginLeft: 6 }} title="Synced from Zoho Books">Zoho</span>}
                     {r.zoho_cancelled && <span className="badge hold" style={{ marginLeft: 6 }}>Cancelled in Zoho</span>}
                   </td>
-                  <td>{r.categories.map((c) => INWARD_CATEGORY_LABELS[c]).join(", ") || "—"}</td>
+                  <td>{r.categories.map((c) => categoryLabel(c)).join(", ") || "Not set"}</td>
                   <td>{r.vendor_name}</td>
-                  <td className="mono">{r.sku_summary || "—"}</td>
+                  <td className="mono">{r.sku_summary || "No SKU lines"}</td>
                   <td>{r.inwarded_count} / {r.container_count}</td>
                   <td><GoodsReceiptStatusBadge status={r.status} /></td>
                   <td>{new Date(r.created_at).toLocaleDateString()}</td>
