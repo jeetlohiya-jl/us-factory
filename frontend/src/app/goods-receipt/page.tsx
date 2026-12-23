@@ -199,7 +199,7 @@ export default function GoodsReceiptPage() {
                   <td>{new Date(r.created_at).toLocaleDateString()}</td>
                   <td onClick={(e) => e.stopPropagation()}>
                     <MoreMenu
-                      canEdit={!!perms?.can_edit && r.status !== "received"}
+                      canEdit={!!perms?.can_edit}
                       onEdit={() => openRecord(r.id, "edit")}
                       canDelete={!!perms?.can_delete}
                       onDelete={() => setDeleteTarget(r)}

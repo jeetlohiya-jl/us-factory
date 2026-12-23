@@ -118,13 +118,13 @@ export default function GoodsReceiptFormPanel({
           <div className="form-grid" style={{ marginBottom: 18 }}>
             <div className="field">
               <label>PO Number</label>
-              <input type="text" placeholder="e.g. CIPO-00570" value={poNumber} disabled={anyInwarded}
+              <input type="text" placeholder="e.g. CIPO-00570" value={poNumber}
                 onChange={(e) => setPoNumber(e.target.value.toUpperCase())} />
             </div>
             <div className="field">
               <label>Vendor</label>
               <select
-                value={selectedVendorName} disabled={anyInwarded}
+                value={selectedVendorName}
                 onChange={(e) => setVendorId(vendorOptions.find((v) => v.name === e.target.value)?.id || "")}
               >
                 <option value="">Select vendor</option>
@@ -134,7 +134,7 @@ export default function GoodsReceiptFormPanel({
           </div>
           {anyInwarded && (
             <div className="hint-text" style={{ marginBottom: 12 }}>
-              PO Number, Vendor and inwarded containers are locked — their RM pallet QRs already reference them.
+              Inwarded containers are locked — their RM pallet QRs already exist. You can still change the PO Number or Vendor and add or remove containers that are not inwarded yet.
             </div>
           )}
           <div className="section-label" style={{ marginTop: 0 }}>Containers</div>
