@@ -211,11 +211,11 @@ export default function InventoryDetailPanel({
                 ) : (
                   item.sources.map((s) => (
                     <tr key={s.id}>
-                      <td>{s.vendor_name || (s.is_manual ? "Manual entry" : "Not recorded")}</td>
-                      <td className="mono">{s.supplier_country || (s.is_manual ? "Manual entry" : "Not recorded")}</td>
+                      <td>{s.vendor_name || (s.is_manual ? "Shift Record" : "Not recorded")}</td>
+                      <td className="mono">{s.supplier_country || (s.is_manual ? "US" : "Not recorded")}</td>
                       <td>{s.quantity.toLocaleString()} {unitLabel(s.unit)}</td>
                       {cols.map((c) => <td key={c.k}>{s[c.k] != null ? Number(s[c.k]).toLocaleString() : ""}</td>)}
-                      <td className="mono">{s.po_number ? (s.shipment_number ? `${s.po_number} / ${s.shipment_number}` : s.po_number) : s.is_manual ? "Manual" : "Not recorded"}</td>
+                      <td className="mono">{s.po_number ? (s.shipment_number ? `${s.po_number} / ${s.shipment_number}` : s.po_number) : s.is_manual ? "Shift Record" : "Not recorded"}</td>
                       <td>{new Date(s.created_at).toLocaleDateString()}</td>
                     </tr>
                   ))
