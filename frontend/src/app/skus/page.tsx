@@ -4,6 +4,7 @@ import { useProduct } from "@/lib/productContext";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/useMe";
 import type { Category, QuantityUnit, SkuCode, SkuVersion } from "@/lib/types";
+import { useExtraCategories } from "@/lib/categories";
 import { QUANTITY_UNITS, skuFamily } from "@/lib/types";
 import { MODULE_NAMES, T } from "@/lib/terms";
 import { unitLabel } from "@/lib/units";
@@ -239,6 +240,7 @@ export default function SkusPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<Category>("tray");
+  const extraCats = useExtraCategories();
   const [newDescription, setNewDescription] = useState("");
   const [newCode, setNewCode] = useState("");
   const [newSkuCode, setNewSkuCode] = useState("");
@@ -413,6 +415,7 @@ export default function SkusPage() {
               <label>Material</label>
               <select value={category} onChange={(e) => setCategory(e.target.value as Category)}>
                 {MANAGED_CATEGORIES.filter((c) => isUs || c !== "corner_protector").map((c) => <option key={c} value={c}>{MATERIAL_LABELS[c]}</option>)}
+                {extraCats.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
               </select>
             </div>
             <div className="field" style={{ flex: 1, minWidth: 220 }}>

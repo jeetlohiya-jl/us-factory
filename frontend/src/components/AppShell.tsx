@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { loadCategories } from "@/lib/categories";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
@@ -298,6 +299,13 @@ const FULL_ACCESS_EMAILS = ["jeet.lohiya@gocirkla.com"];
 
 const SETUP_NAV_ITEMS = [
   {
+    href: "/categories",
+    label: "Categories",
+    icon: (
+      <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    ),
+  },
+  {
     href: "/vendors",
     label: MODULE_NAMES.vendors,
     icon: (
@@ -397,6 +405,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       router.replace("/goods-receipt");
     }
   }, [chosenProduct, pathname, router, session]);
+
+  // Load Setup > Categories so labels of categories added later resolve on every screen.
+  useEffect(() => {
+    if (session) loadCategories().catch(() => {});
+  }, [session]);
 
   // Mirror of the guard above: Factory-only pages (Goods Receipt, Factory
   // Module 1) are not part of Falcon -- bounce a Falcon session that

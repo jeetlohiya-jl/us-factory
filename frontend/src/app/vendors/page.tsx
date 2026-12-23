@@ -4,7 +4,8 @@ import { useProduct } from "@/lib/productContext";
 import { api, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/useMe";
 import type { Category, Vendor } from "@/lib/types";
-import { MODULE_NAMES } from "@/lib/terms";
+import { MODULE_NAMES, CATEGORY_LABELS as ALL_CATEGORY_LABELS } from "@/lib/terms";
+import { useExtraCategories } from "@/lib/categories";
 import { INWARD_CATEGORY_LABELS } from "@/lib/types";
 
 // Central category names (lib/terms.ts via lib/types.ts).
@@ -32,6 +33,7 @@ export default function VendorsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<Category>("pad");
+  const extraCats = useExtraCategories();
   const [newName, setNewName] = useState("");
   const [newCountry, setNewCountry] = useState("");
   const [showInactive, setShowInactive] = useState(false);
@@ -125,6 +127,7 @@ export default function VendorsPage() {
               <label>Category</label>
               <select value={category} onChange={(e) => setCategory(e.target.value as Category)}>
                 {MANAGED_CATEGORIES.filter((c) => isUs || c !== "corner_protector").map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+                {extraCats.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
               </select>
             </div>
             <div className="field" style={{ flex: 1, minWidth: 220 }}>
@@ -166,7 +169,7 @@ export default function VendorsPage() {
             ) : (
               visible.map((v) => (
                 <tr key={v.id}>
-                  <td>{CATEGORY_LABELS[v.category] || v.category}</td>
+                  <td>{ALL_CATEGORY_LABELS[v.category] || v.category}</td>
                   <td className="mono">{v.name}</td>
                   <td className="mono">
                     {editingCountryId === v.id ? (
